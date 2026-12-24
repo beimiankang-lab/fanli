@@ -1,0 +1,29 @@
+<view class="page calendar-page">
+  <view class="page-intro">
+    <text class="eyebrow">CALENDAR · 周日历</text>
+    <text class="page-title">一周安排，一眼看清。</text>
+    <text class="page-subtitle">从周一到周日，把这一周的放送排得明明白白。今天会亮起来，每一天都能点开细看。</text>
+  </view>
+
+  <view class="card placeholder-card placeholder-card-plain">
+    <view class="empty-art">
+      <view class="empty-tile">
+        <view class="empty-tile-bar"></view>
+        <text class="empty-tile-text">一周</text>
+      </view>
+      <view class="week-bars" aria-hidden="true">
+        <view class="week-bar"></view>
+        <view class="week-bar"></view>
+        <view class="week-bar week-bar-on"></view>
+        <view class="week-bar"></view>
+        <view class="week-bar"></view>
+        <view class="week-bar"></view>
+        <view class="week-bar week-bar-last"></view>
+      </view>
+    </view>
+    <text class="section-title">周日历正在准备中</text>
+    <text class="body-copy placeholder-copy placeholder-copy-plain">放送表接入后，这里会按周一至周日展示全部日本连载番，并支持切周和点选某一天。</text>
+  </view>
+
+  <text class="footnote">时刻与归日一律按北京时间（UTC+8）</text>
+</view>

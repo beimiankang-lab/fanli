@@ -1,0 +1,38 @@
+{
+  "light": {
+    "navBgColor": "#F7F7FB",
+    "navTxtStyle": "black",
+    "bgColor": "#F7F7FB",
+    "bgTxtStyle": "dark",
+    "bgColorTop": "#F7F7FB",
+    "bgColorBottom": "#F7F7FB",
+    "tabFontColor": "#6B7280",
+    "tabSelectedColor": "#4F46E5",
+    "tabBgColor": "#FFFFFF",
+    "tabBorderStyle": "black",
+    "tabTodayIcon": "assets/tabbar/today-light.png",
+    "tabTodayIconActive": "assets/tabbar/today-light-active.png",
+    "tabCalendarIcon": "assets/tabbar/calendar-light.png",
+    "tabCalendarIconActive": "assets/tabbar/calendar-light-active.png",
+    "tabMineIcon": "assets/tabbar/mine-light.png",
+    "tabMineIconActive": "assets/tabbar/mine-light-active.png"
+  },
+  "dark": {
+    "navBgColor": "#0F1117",
+    "navTxtStyle": "white",
+    "bgColor": "#0F1117",
+    "bgTxtStyle": "light",
+    "bgColorTop": "#0F1117",
+    "bgColorBottom": "#0F1117",
+    "tabFontColor": "#9CA3B8",
+    "tabSelectedColor": "#818CF8",
+    "tabBgColor": "#1A1D29",
+    "tabBorderStyle": "white",
+    "tabTodayIcon": "assets/tabbar/today-dark.png",
+    "tabTodayIconActive": "assets/tabbar/today-dark-active.png",
+    "tabCalendarIcon": "assets/tabbar/calendar-dark.png",
+    "tabCalendarIconActive": "assets/tabbar/calendar-dark-active.png",
+    "tabMineIcon": "assets/tabbar/mine-dark.png",
+    "tabMineIconActive": "assets/tabbar/mine-dark-active.png"
+  }
+}

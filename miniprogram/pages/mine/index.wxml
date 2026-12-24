@@ -1,0 +1,62 @@
+<view class="page mine-page">
+  <view class="page-intro">
+    <text class="eyebrow">MINE · 我的</text>
+    <text class="page-title">安静地追番。</text>
+    <text class="page-subtitle">不用登录；只把你选择的放送、追番与提醒记在这里。</text>
+  </view>
+
+  <view class="card">
+    <view class="about-head">
+      <image class="about-icon" src="{{brand.icon}}" mode="aspectFit" aria-label="番历图标"></image>
+      <view class="about-copy">
+        <text class="about-name">{{brand.name}}</text>
+        <text class="about-slogan">{{brand.slogan}}</text>
+      </view>
+    </view>
+    <text class="body-copy about-desc">番历以放送日历为中心：今天和这一周的日本连载番、想看的老番，还有只属于你的逐部提醒。</text>
+  </view>
+
+  <view class="card card-gap">
+    <text class="section-title">数据来源</text>
+    <view class="source-list">
+      <view class="source-row">
+        <view class="source-dot source-dot-primary"></view>
+        <view class="source-copy">
+          <text class="source-label">Bangumi</text>
+          <text class="source-desc">放送日历、番剧资料、单集与评分</text>
+        </view>
+      </view>
+      <view class="source-row source-row-last">
+        <view class="source-dot source-dot-accent"></view>
+        <view class="source-copy">
+          <text class="source-label">AniList</text>
+          <text class="source-desc">仅在能拿到时补充精确开播时刻</text>
+        </view>
+      </view>
+    </view>
+    <view class="notice-box">
+      <text class="notice-text">番剧资料来自社区维护，可能滞后或缺失。没有可靠时刻的条目会标明「具体时刻未定」，我们不会猜测。</text>
+    </view>
+  </view>
+
+  <view class="card card-gap">
+    <view class="cloud-head">
+      <text class="section-title">云端连接</text>
+      <view class="status-pill status-{{cloudStatus}}">
+        <view class="status-dot dot-{{cloudStatus}}"></view>
+        <text class="status-text">{{statusLabel}}</text>
+      </view>
+    </view>
+    <text class="body-copy">{{cloudMessage}}</text>
+    <text class="cloud-time" wx:if="{{handshakeAt}}">最近握手：{{handshakeAt}}（北京时间）</text>
+    <button
+      class="btn btn-primary cloud-button {{isLoading ? 'btn-disabled' : ''}}"
+      hover-class="is-pressed"
+      loading="{{isLoading}}"
+      disabled="{{isLoading}}"
+      bindtap="onCloudHandshake"
+    >{{buttonLabel}}</button>
+  </view>
+
+  <text class="mine-footnote">体验版 · 不收集手机号、头像或昵称</text>
+</view>

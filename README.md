@@ -4,12 +4,13 @@
 
 「番历」是一个原生微信小程序（微信云开发）：自动同步日本连载番的放送日历，按北京时间展示今天与本周的安排；可以搜索、收藏番剧，按番独立开关更新提醒，并在详情页查看制作公司、导演、Staff、角色与 CV 等完整资料。
 
-**当前状态：产品规格已定稿（`spec-v1`），代码尚未开始。**
+**当前状态：产品规格已定稿（`spec-v1`）；正在按 ticket 落地代码。第 1 张切片（品牌化小程序外壳、双主题、三 Tab 与云端握手）已实现，其余能力见 [Issue #2–#12](https://github.com/beimiankang-lab/fanli/issues)。**
 
 ## 文档
 
 - 产品规格（唯一事实来源）：[docs/spec.md](docs/spec.md)
 - 规格跟踪 Issue（标签 `ready-for-agent`）：[#1](https://github.com/beimiankang-lab/fanli/issues/1)
+- 实现 tickets（依赖关系见父 Issue 的 sub-issues）：[#2](https://github.com/beimiankang-lab/fanli/issues/2) – [#12](https://github.com/beimiankang-lab/fanli/issues/12)
 - 仓库地址：https://github.com/beimiankang-lab/fanli
 - 定稿标签：`spec-v1`
 
@@ -26,6 +27,46 @@
 | 品牌 | 靛紫主色、暖黄点缀、干净克制的日历工具风；浅色/深色两套跟随系统 |
 
 完整规则、页面说明、数据模型、验收与测试方式见[产品规格](docs/spec.md)。
+
+## 当前已落地的切片
+
+第 1 张切片（[#2 Walking skeleton](https://github.com/beimiankang-lab/fanli/issues/2)）：
+
+- 原生微信小程序外壳，「今日 / 日历 / 我的」三个 Tab，靛紫 + 暖黄品牌与占位图标。
+- 浅色与深色两套外观跟随系统切换（使用 `theme.json` 与 WXSS CSS 变量）。
+- 「我的」页的关于、口号、数据来源说明，以及一次真实的云端握手：`api` 云函数把北京时间对应的 UTC 时刻写入 `meta/handshake`，界面回显连接状态与最近握手时间（北京时间）。
+- 本地 `node:test`：用假仓储、假时钟验证握手处理器与北京日期换算，并检查配置/资源契约。
+
+放送同步、周历、搜索、详情、收藏、提醒开关与推送、站内标记由后续 ticket 实现；当前界面上的「正在准备中」是如实的占位文案。
+
+## 本地测试
+
+需要 Node.js 20+（推荐 22/24）。测试没有第三方依赖，不需要联网、云环境或微信开发者工具：
+
+```powershell
+npm test
+```
+
+测试只验证注入假仓储/假时钟的 `api` 握手处理器、北京时间工具与项目配置，不会调用真实微信接口或第三方番剧 API。
+
+## 导入微信开发者工具（第 1 张切片）
+
+1. 用微信开发者工具导入仓库根目录（`project.config.json` 指向 `miniprogram/` 与 `cloudfunctions/`）。仓库里的 AppID 是 `touristappid` 占位；要连接真实云开发，请在导入/项目详情中换成自己的小程序 AppID。
+2. 开通微信云开发并记下环境 ID，把它填入 `miniprogram/config.js` 的 `cloudEnvId`；留空时使用工具的默认云环境。`subscribeTemplate` 里的模板 ID 与字段映射也是占位，属于后续提醒 ticket。
+3. 在云开发控制台创建 `meta` 集合（仅云函数可读写即可）。握手只写入 `meta/handshake`，不需要预先建索引。
+4. 在开发者工具中右键 `cloudfunctions/api`，选择「上传并部署：云端安装依赖」。
+5. 用模拟器打开「我的」页，点击「测试云端连接」：状态应变为「已连接」，并显示最近握手时间（北京时间）。
+
+如果还没配置云环境：仍可在模拟器中查看三 Tab、占位页面与双主题切换；握手会给出可读的失败提示，不会崩溃。仓库不包含 AppSecret；不要把它写进代码、Issue 或提交。
+
+## 目录结构
+
+```text
+miniprogram/          原生微信小程序：页面、主题、资源、北京日期工具
+cloudfunctions/api/   api 云函数；handler.js 是可本地测试的纯处理器，index.js 是云数据库薄入口
+tests/                node:test 本地测试
+docs/spec.md          产品规格（唯一事实来源）
+```
 
 ## 开始之前需要准备
 

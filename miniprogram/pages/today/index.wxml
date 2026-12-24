@@ -1,0 +1,45 @@
+<view class="page today-page">
+  <view class="hero">
+    <view class="hero-orbit" aria-hidden="true"></view>
+    <view class="hero-orbit-small" aria-hidden="true"></view>
+
+    <view class="hero-top">
+      <view class="brand-row">
+        <view class="brand-badge">
+          <image class="brand-icon" src="{{brand.icon}}" mode="aspectFit" aria-label="番历图标"></image>
+        </view>
+        <view class="brand-copy">
+          <text class="hero-eyebrow">FANLI</text>
+          <text class="brand-name">{{brand.name}}</text>
+        </view>
+      </view>
+      <view class="hero-date" wx:if="{{dateLabel}}">
+        <text class="hero-date-caption">今天</text>
+        <text class="hero-date-value">{{dateLabel}}</text>
+      </view>
+    </view>
+
+    <text class="hero-slogan">{{brand.slogan}}</text>
+    <text class="hero-sub">日本连载番的放送时刻、追番与提醒，都收进一张日历里。</text>
+    <view class="hero-accent" aria-hidden="true"></view>
+  </view>
+
+  <view class="card placeholder-card">
+    <view class="empty-art">
+      <view class="empty-tile">
+        <view class="empty-tile-bar"></view>
+        <text class="empty-tile-text">今天</text>
+      </view>
+      <view class="empty-copy-lines">
+        <view class="empty-line empty-line-long"></view>
+        <view class="empty-line empty-line-mid"></view>
+        <view class="empty-line empty-line-short"></view>
+      </view>
+    </view>
+    <text class="section-title">今日放送正在准备中</text>
+    <text class="body-copy placeholder-copy">等真实放送表接入后，这里会按北京时间列出今天的更新安排。</text>
+    <button class="btn btn-secondary" hover-class="is-pressed" bindtap="goCalendar">看看周日历</button>
+  </view>
+
+  <text class="footnote">所有时刻均按北京时间（UTC+8）呈现</text>
+</view>
