@@ -1,6 +1,9 @@
 <view class="page calendar-page">
   <view class="page-intro">
-    <text class="eyebrow">CALENDAR · 周日历</text>
+    <view class="page-topline">
+      <text class="eyebrow">CALENDAR · 周日历</text>
+      <button class="search-entry-btn" hover-class="is-pressed" bindtap="goSearch" aria-label="搜索番剧">搜索</button>
+    </view>
     <text class="page-title">一周安排，一眼看清。</text>
     <text class="page-subtitle">从周一到周日，把这一周的放送排得明明白白。今天会亮起来，每一天都能点开细看。</text>
   </view>

@@ -5,6 +5,7 @@ const {
   normalizeDateKey
 } = require('./shared/time');
 const { buildTodayView, buildWeekView, presentSyncStatus } = require('./shared/airing');
+const { buildSearchResponse, SEARCH_RESULT_LIMIT } = require('./shared/search');
 
 const SERVICE_NAME = 'api';
 
@@ -24,6 +25,7 @@ function failure(code, message) {
 function createApiHandler(options) {
   const optionsObject = options || {};
   const repository = optionsObject.repository;
+  const searchSource = optionsObject.searchSource;
   const now = optionsObject.now || (() => new Date());
   const logger = optionsObject.logger || console;
 
@@ -128,6 +130,44 @@ function createApiHandler(options) {
     });
   }
 
+  async function search(event) {
+    if (
+      !searchSource ||
+      typeof searchSource.searchSubjects !== 'function' ||
+      typeof repository.upsertSearchSubjects !== 'function'
+    ) {
+      throw new Error('api handler does not support search');
+    }
+    const rawKeyword = event && typeof event === 'object' ? event.keyword : undefined;
+    const keyword = typeof rawKeyword === 'string' ? rawKeyword.trim() : '';
+    if (!keyword) {
+      return failure('INVALID_ARGUMENT', '请输入关键词后再搜索。');
+    }
+    if (keyword.length > 100) {
+      return failure('INVALID_ARGUMENT', '关键词太长了，请缩短到 100 个字符以内。');
+    }
+    let rawItems;
+    try {
+      rawItems = await searchSource.searchSubjects(keyword);
+    } catch (error) {
+      if (logger && typeof logger.error === 'function') {
+        logger.error('[api] 搜索番剧失败', error);
+      }
+      return failure('SEARCH_UNAVAILABLE', '暂时无法搜索番剧，请稍后重试。');
+    }
+    const cachedAt = now().toISOString();
+    const limitedItems = (Array.isArray(rawItems) ? rawItems : []).slice(0, SEARCH_RESULT_LIMIT);
+    const result = buildSearchResponse(limitedItems, { cachedAt });
+    if (result.cacheDocuments.length > 0) {
+      await repository.upsertSearchSubjects(result.cacheDocuments);
+    }
+    return success({
+      keyword,
+      items: result.items,
+      cachedAt
+    });
+  }
+
   async function handle(event) {
     const action = event && typeof event === 'object' ? event.action : undefined;
 
@@ -140,6 +180,9 @@ function createApiHandler(options) {
       }
       if (action === 'getWeek') {
         return await getWeek(event);
+      }
+      if (action === 'search') {
+        return await search(event);
       }
       return failure('UNKNOWN_ACTION', '不支持的接口操作。');
     } catch (error) {

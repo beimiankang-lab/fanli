@@ -2,7 +2,8 @@
   "pages": [
     "pages/today/index",
     "pages/calendar/index",
-    "pages/mine/index"
+    "pages/mine/index",
+    "pages/search/index"
   ],
   "window": {
     "navigationBarTitleText": "番历",

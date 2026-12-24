@@ -174,5 +174,9 @@ Page({
       emptyTitle: empty.title,
       emptyCopy: empty.copy
     });
+  },
+
+  goSearch() {
+    wx.navigateTo({ url: '/pages/search/index' });
   }
 });

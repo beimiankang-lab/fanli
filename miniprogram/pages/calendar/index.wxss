@@ -8,6 +8,27 @@
   padding: 8rpx 8rpx 36rpx;
 }
 
+.page-topline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.search-entry-btn {
+  flex-shrink: 0;
+  width: auto;
+  min-height: 60rpx;
+  margin-left: 20rpx;
+  padding: 0 26rpx;
+  border: 2rpx solid var(--color-border);
+  border-radius: 99rpx;
+  background-color: var(--color-surface);
+  color: var(--color-primary-strong);
+  font-size: 24rpx;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
 .eyebrow {
   display: block;
   color: var(--color-primary-strong);

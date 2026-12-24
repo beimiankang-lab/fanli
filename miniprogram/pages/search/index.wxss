@@ -1,0 +1,257 @@
+.search-page {
+  padding-top: 24rpx;
+}
+
+.search-intro {
+  padding: 16rpx 8rpx 30rpx;
+}
+
+.eyebrow {
+  display: block;
+  color: var(--color-primary-strong);
+  font-size: 24rpx;
+  font-weight: 600;
+  letter-spacing: 2rpx;
+  line-height: 1.4;
+}
+
+.page-title {
+  display: block;
+  margin-top: 18rpx;
+  color: var(--color-text);
+  font-size: 52rpx;
+  font-weight: 700;
+  letter-spacing: 1rpx;
+  line-height: 1.3;
+}
+
+.page-subtitle {
+  display: block;
+  margin-top: 16rpx;
+  color: var(--color-text-secondary);
+  font-size: 28rpx;
+  line-height: 1.75;
+}
+
+.search-bar {
+  display: flex;
+  align-items: center;
+  margin-top: 28rpx;
+}
+
+.search-input {
+  flex: 1;
+  min-width: 0;
+  height: 88rpx;
+  margin-right: 16rpx;
+  padding: 0 28rpx;
+  border: 2rpx solid var(--color-border);
+  border-radius: 24rpx;
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  font-size: 30rpx;
+  line-height: 1.4;
+}
+
+.search-placeholder {
+  color: var(--color-text-tertiary);
+}
+
+.search-button {
+  flex-shrink: 0;
+  width: auto;
+  min-height: 88rpx;
+  padding: 0 38rpx;
+  border-radius: 24rpx;
+}
+
+.search-notice {
+  display: block;
+  margin-top: 16rpx;
+  color: var(--color-danger-text);
+  font-size: 24rpx;
+  line-height: 1.5;
+}
+
+.search-idle {
+  margin-top: 8rpx;
+}
+
+.search-idle .body-copy {
+  margin-top: 12rpx;
+}
+
+.search-state {
+  margin-top: 8rpx;
+  padding: 40rpx 32rpx;
+}
+
+.state-title {
+  display: block;
+  color: var(--color-text);
+  font-size: 32rpx;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.state-copy {
+  display: block;
+  margin-top: 14rpx;
+  color: var(--color-text-secondary);
+  font-size: 27rpx;
+  line-height: 1.7;
+}
+
+.state-button {
+  margin-top: 28rpx;
+}
+
+.loading-row {
+  display: flex;
+  align-items: center;
+  margin-bottom: 24rpx;
+}
+
+.skeleton-cover {
+  flex-shrink: 0;
+  width: 112rpx;
+  height: 156rpx;
+  border-radius: 20rpx;
+  background-color: var(--color-surface-soft);
+}
+
+.skeleton-copy {
+  flex: 1;
+  min-width: 0;
+  margin-left: 24rpx;
+}
+
+.skeleton-line {
+  height: 24rpx;
+  border-radius: 99rpx;
+  background-color: var(--color-surface-soft);
+}
+
+.skeleton-line-title {
+  width: 64%;
+  height: 30rpx;
+}
+
+.skeleton-line-meta {
+  width: 42%;
+  margin-top: 20rpx;
+}
+
+.loading-copy {
+  display: block;
+  margin-top: 8rpx;
+  color: var(--color-text-secondary);
+  font-size: 26rpx;
+  text-align: center;
+}
+
+.search-results {
+  margin-top: 8rpx;
+}
+
+.results-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  padding: 0 8rpx 20rpx;
+}
+
+.results-count {
+  color: var(--color-text-secondary);
+  font-size: 24rpx;
+}
+
+.result-list {
+  padding: 8rpx 28rpx;
+}
+
+.result-row {
+  display: flex;
+  align-items: center;
+  padding: 26rpx 0;
+  border-bottom: 2rpx solid var(--color-border);
+}
+
+.result-row-last {
+  border-bottom: none;
+}
+
+.result-cover-wrap {
+  flex-shrink: 0;
+  width: 112rpx;
+  height: 156rpx;
+  overflow: hidden;
+  border-radius: 20rpx;
+  background-color: var(--color-surface-soft);
+}
+
+.result-cover {
+  display: block;
+  width: 112rpx;
+  height: 156rpx;
+}
+
+.result-cover-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 112rpx;
+  height: 156rpx;
+  background-color: var(--color-primary-soft);
+}
+
+.fallback-char {
+  color: var(--color-primary-strong);
+  font-size: 44rpx;
+  font-weight: 700;
+}
+
+.result-copy {
+  flex: 1;
+  min-width: 0;
+  margin-left: 26rpx;
+}
+
+.result-name {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--color-text);
+  font-size: 32rpx;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.result-original {
+  display: block;
+  margin-top: 8rpx;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-secondary);
+  font-size: 25rpx;
+  line-height: 1.5;
+}
+
+.result-date {
+  display: block;
+  margin-top: 12rpx;
+  color: var(--color-text-tertiary);
+  font-size: 24rpx;
+  line-height: 1.5;
+}
+
+.results-foot {
+  display: block;
+  margin-top: 24rpx;
+  color: var(--color-text-secondary);
+  font-size: 24rpx;
+  line-height: 1.6;
+  text-align: center;
+}

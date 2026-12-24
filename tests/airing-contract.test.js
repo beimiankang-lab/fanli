@@ -9,12 +9,13 @@ function read(relativePath) {
   return fs.readFileSync(path.join(ROOT, relativePath), 'utf8');
 }
 
-test('shared airing and time modules are identical in the source and both cloud functions', () => {
+test('shared airing, time, precision and search modules are identical in the source and deployed copies', () => {
   for (const fileName of ['time.js', 'airing.js']) {
     const source = read(`shared/${fileName}`);
     assert.equal(read(`cloudfunctions/api/shared/${fileName}`), source, `api/shared/${fileName} is stale`);
     assert.equal(read(`cloudfunctions/syncAiring/shared/${fileName}`), source, `syncAiring/shared/${fileName} is stale`);
   }
+  assert.equal(read('cloudfunctions/api/shared/search.js'), read('shared/search.js'), 'api/shared/search.js is stale');
   assert.equal(
     read('cloudfunctions/syncAiring/shared/precision.js'),
     read('shared/precision.js'),

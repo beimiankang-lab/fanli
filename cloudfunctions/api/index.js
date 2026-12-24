@@ -1,5 +1,6 @@
 const cloud = require('wx-server-sdk');
 const { createApiHandler } = require('./handler');
+const { createBangumiSearchSource } = require('./bangumi-search-source');
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 
@@ -21,7 +22,48 @@ async function fetchAllPages(buildQuery) {
   return all;
 }
 
+function isDocumentNotFound(error) {
+  const code = error && (error.errCode !== undefined ? error.errCode : error.code);
+  const message = String(error && error.message ? error.message : '');
+  return (
+    code === 'DATABASE_DOCUMENT_NOT_EXIST' ||
+    /not exist|does not exist|not found|记录不存在|不存在/i.test(message)
+  );
+}
+
+async function upsertSearchSubject(cacheDocument) {
+  const id = String(cacheDocument.id);
+  const fields = Object.assign({}, cacheDocument);
+  delete fields._id;
+  const document = db.collection('subjects').doc(id);
+  let exists = true;
+  try {
+    const result = await document.update({ data: fields });
+    const updated = result && result.stats ? result.stats.updated : undefined;
+    if (updated === 0) {
+      try {
+        await document.get();
+      } catch (error) {
+        if (isDocumentNotFound(error)) {
+          exists = false;
+        } else {
+          throw error;
+        }
+      }
+    }
+  } catch (error) {
+    if (!isDocumentNotFound(error)) {
+      throw error;
+    }
+    exists = false;
+  }
+  if (!exists) {
+    await document.set({ data: fields });
+  }
+}
+
 const api = createApiHandler({
+  searchSource: createBangumiSearchSource(),
   repository: {
     async saveHandshake(handshakeAt) {
       await db.collection('meta').doc('handshake').set({
@@ -37,12 +79,17 @@ const api = createApiHandler({
         const result = await db.collection('meta').doc('syncAiring').get();
         return result && result.data ? result.data : null;
       } catch (error) {
-        const code = error && (error.errCode !== undefined ? error.errCode : error.code);
-        const message = String(error && error.message ? error.message : '');
-        if (code === 'DATABASE_DOCUMENT_NOT_EXIST' || /not exist|does not exist|not found|记录不存在|不存在/i.test(message)) {
+        if (isDocumentNotFound(error)) {
           return null;
         }
         throw error;
+      }
+    },
+
+    async upsertSearchSubjects(cacheDocuments) {
+      const documents = Array.isArray(cacheDocuments) ? cacheDocuments : [];
+      for (let index = 0; index < documents.length; index += 1) {
+        await upsertSearchSubject(documents[index]);
       }
     },
 

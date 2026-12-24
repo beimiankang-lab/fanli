@@ -75,5 +75,9 @@ Page({
 
   goCalendar() {
     wx.switchTab({ url: '/pages/calendar/index' });
+  },
+
+  goSearch() {
+    wx.navigateTo({ url: '/pages/search/index' });
   }
 });
