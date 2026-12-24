@@ -5,25 +5,98 @@
     <text class="page-subtitle">从周一到周日，把这一周的放送排得明明白白。今天会亮起来，每一天都能点开细看。</text>
   </view>
 
-  <view class="card placeholder-card placeholder-card-plain">
-    <view class="empty-art">
-      <view class="empty-tile">
-        <view class="empty-tile-bar"></view>
-        <text class="empty-tile-text">一周</text>
-      </view>
-      <view class="week-bars" aria-hidden="true">
-        <view class="week-bar"></view>
-        <view class="week-bar"></view>
-        <view class="week-bar week-bar-on"></view>
-        <view class="week-bar"></view>
-        <view class="week-bar"></view>
-        <view class="week-bar"></view>
-        <view class="week-bar week-bar-last"></view>
+  <view class="card placeholder-card" wx:if="{{status === 'loading'}}">
+    <text class="section-title">正在排这一周的放送</text>
+    <text class="body-copy placeholder-copy">正在读取周一到周日的放送表，马上就好。</text>
+    <view class="skeleton-row">
+      <view class="skeleton-block skeleton-cover"></view>
+      <view class="skeleton-copy">
+        <view class="skeleton-block skeleton-line skeleton-line-long"></view>
+        <view class="skeleton-block skeleton-line skeleton-line-short"></view>
       </view>
     </view>
-    <text class="section-title">周日历正在准备中</text>
-    <text class="body-copy placeholder-copy placeholder-copy-plain">放送表接入后，这里会按周一至周日展示全部日本连载番，并支持切周和点选某一天。</text>
+    <view class="skeleton-row">
+      <view class="skeleton-block skeleton-cover"></view>
+      <view class="skeleton-copy">
+        <view class="skeleton-block skeleton-line skeleton-line-mid"></view>
+        <view class="skeleton-block skeleton-line skeleton-line-short"></view>
+      </view>
+    </view>
   </view>
 
-  <text class="footnote">时刻与归日一律按北京时间（UTC+8）</text>
+  <view class="card placeholder-card" wx:elif="{{status === 'error'}}">
+    <text class="section-title">周日历暂时没取到</text>
+    <text class="body-copy placeholder-copy">{{errorMessage}}</text>
+    <button class="btn btn-primary" hover-class="is-pressed" bindtap="retryLoad">重新加载</button>
+  </view>
+
+  <block wx:elif="{{status === 'ready'}}">
+    <view class="card calendar-week-card">
+      <view class="week-nav">
+        <button class="week-nav-btn" hover-class="is-pressed" bindtap="handlePrevWeek" aria-label="查看上一周">‹ 上一周</button>
+        <view class="week-range-wrap">
+          <text class="week-range">{{weekRangeLabel}}</text>
+          <text class="week-range-tag" wx:if="{{isCurrentWeek}}">本周</text>
+        </view>
+        <button class="week-nav-btn" hover-class="is-pressed" bindtap="handleNextWeek" aria-label="查看下一周">下一周 ›</button>
+      </view>
+
+      <view class="week-strip">
+        <button class="week-day {{day.isToday ? 'week-day-today' : ''}} {{index === selectedIndex ? 'week-day-selected' : ''}}" wx:for="{{days}}" wx:key="dateKey" data-index="{{index}}" bindtap="handleSelectDay" hover-class="is-pressed" aria-label="选择{{day.weekdayLabel}}，查看当天放送">
+          <view class="week-day-today-dot" wx:if="{{day.isToday}}" aria-hidden="true"></view>
+          <text class="week-day-weekday">{{day.weekdayLabel}}</text>
+          <text class="week-day-date">{{day.monthDay}}</text>
+          <text class="week-day-count">{{day.count}}</text>
+        </button>
+      </view>
+    </view>
+
+    <view class="card placeholder-card calendar-list-card">
+      <view class="list-heading">
+        <text class="section-title">{{selectedWeekdayLabel}} · {{selectedDateLabel}}</text>
+        <text class="list-count">共 {{selectedCount}} 部</text>
+      </view>
+      <view class="sync-row">
+        <view class="sync-dot sync-dot-{{syncState}}"></view>
+        <text class="sync-label">{{syncLabel}}</text>
+      </view>
+      <view class="notice notice-error" wx:if="{{syncNotice}}">
+        <text class="notice-text">{{syncNotice}}</text>
+      </view>
+
+      <view class="day-empty" wx:if="{{selectedCount === 0}}">
+        <view class="empty-art">
+          <view class="empty-tile">
+            <view class="empty-tile-bar"></view>
+            <text class="empty-tile-text">闲日</text>
+          </view>
+          <view class="empty-copy-lines">
+            <view class="empty-line empty-line-long"></view>
+            <view class="empty-line empty-line-mid"></view>
+            <view class="empty-line empty-line-short"></view>
+          </view>
+        </view>
+        <text class="section-title">{{emptyTitle}}</text>
+        <text class="body-copy placeholder-copy placeholder-copy-plain">{{emptyCopy}}</text>
+      </view>
+
+      <block wx:else>
+        <view class="airing-row {{index === selectedItems.length - 1 ? 'airing-row-last' : ''}}" wx:for="{{selectedItems}}" wx:key="id">
+          <image wx:if="{{item.coverUrl}}" class="airing-cover" src="{{item.coverUrl}}" mode="aspectFill" lazy-load="true" aria-label="{{item.subjectName}} 封面"></image>
+          <view wx:else class="airing-cover airing-cover-fallback">
+            <text class="cover-fallback-glyph">番</text>
+          </view>
+          <view class="airing-copy">
+            <text class="airing-name">{{item.subjectName}}</text>
+            <text class="airing-episode">{{item.episodeLabel}}</text>
+          </view>
+          <view class="airing-time {{item.isTimeUnknown ? 'airing-time-unknown' : ''}}">
+            <text class="airing-time-value">{{item.timeText}}</text>
+          </view>
+        </view>
+      </block>
+    </view>
+  </block>
+
+  <text class="footnote">所有时刻均按北京时间（UTC+8）呈现；未收录精确时刻的条目显示为「具体时刻未定」。</text>
 </view>

@@ -120,7 +120,7 @@ test('subject normalization reads explicit totals and never guesses broadcast cl
   )[0];
   assert.equal(sparseEpisode.id, '101:ep-4');
   assert.equal(sparseEpisode.title, '第4话');
-  assert.equal(sparseEpisode.displayDateKey, null);
+  assert.equal(sparseEpisode.displayDateKey, '');
 });
 
 test('airing status uses end date, explicit totals and uncertainty safely', () => {

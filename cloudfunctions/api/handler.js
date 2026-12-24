@@ -1,5 +1,10 @@
-const { getBeijingDateKey } = require('./shared/time');
-const { buildTodayView, presentSyncStatus } = require('./shared/airing');
+const {
+  addDaysToDateKey,
+  getBeijingDateKey,
+  getWeekStartDateKey,
+  normalizeDateKey
+} = require('./shared/time');
+const { buildTodayView, buildWeekView, presentSyncStatus } = require('./shared/airing');
 
 const SERVICE_NAME = 'api';
 
@@ -69,6 +74,60 @@ function createApiHandler(options) {
     });
   }
 
+  async function getWeek(event) {
+    if (
+      typeof repository.listEpisodesForRange !== 'function' ||
+      typeof repository.getSubjectsByIds !== 'function' ||
+      typeof repository.getSyncStatus !== 'function'
+    ) {
+      throw new Error('repository does not support getWeek');
+    }
+    const nowDate = now();
+    const todayKey = getBeijingDateKey(nowDate);
+    if (!todayKey) {
+      throw new Error('clock returned an invalid date');
+    }
+    const rawWeekStart = event && typeof event === 'object' ? event.weekStart : undefined;
+    let anchorDateKey = todayKey;
+    if (rawWeekStart !== undefined && rawWeekStart !== null && rawWeekStart !== '') {
+      const trimmedWeekStart = typeof rawWeekStart === 'string' ? rawWeekStart.trim() : '';
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmedWeekStart)) {
+        return failure('INVALID_ARGUMENT', 'weekStart 需要 YYYY-MM-DD 格式的有效日期。');
+      }
+      anchorDateKey = normalizeDateKey(trimmedWeekStart);
+      if (!anchorDateKey) {
+        return failure('INVALID_ARGUMENT', 'weekStart 需要 YYYY-MM-DD 格式的有效日期。');
+      }
+    }
+    const weekStart = getWeekStartDateKey(anchorDateKey);
+    const weekEnd = addDaysToDateKey(weekStart, 6);
+    // A precise instant may fall on a different Beijing day than Bangumi's
+    // date-only field. One extra day on each side lets the shared domain
+    // apply the final grouping rule against the whole week.
+    const episodes = await repository.listEpisodesForRange(
+      addDaysToDateKey(weekStart, -1),
+      addDaysToDateKey(weekEnd, 1)
+    );
+    const subjectIds = [];
+    const seen = new Set();
+    (Array.isArray(episodes) ? episodes : []).forEach((episode) => {
+      const subjectId = episode && episode.subjectId !== undefined && episode.subjectId !== null
+        ? String(episode.subjectId)
+        : '';
+      if (subjectId && !seen.has(subjectId)) {
+        seen.add(subjectId);
+        subjectIds.push(subjectId);
+      }
+    });
+    const subjects = subjectIds.length ? await repository.getSubjectsByIds(subjectIds) : [];
+    const view = buildWeekView({ episodes, subjects, now: nowDate, weekStart });
+    const sync = await repository.getSyncStatus();
+    return success({
+      ...view,
+      sync: presentSyncStatus(sync)
+    });
+  }
+
   async function handle(event) {
     const action = event && typeof event === 'object' ? event.action : undefined;
 
@@ -78,6 +137,9 @@ function createApiHandler(options) {
       }
       if (action === 'getToday') {
         return await getToday();
+      }
+      if (action === 'getWeek') {
+        return await getWeek(event);
       }
       return failure('UNKNOWN_ACTION', '不支持的接口操作。');
     } catch (error) {

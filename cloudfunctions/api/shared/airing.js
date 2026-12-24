@@ -1,12 +1,17 @@
 const {
+  addDaysToDateKey,
   formatBeijingDateLabel,
   formatBeijingTime,
   getBeijingDateKey,
+  getDateKeyForWeekdayInWeek,
+  getWeekDateKeys,
+  getWeekStartDateKey,
   normalizeDateKey,
   toValidDate
 } = require('./time');
 
 const SUPPORTED_PLATFORMS = ['TV', 'WEB'];
+const WEEKDAY_LABELS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
 const UNKNOWN_TIME_LABEL = '具体时刻未定';
 
 function textOrEmpty(value) {
@@ -173,7 +178,9 @@ function normalizeEpisode(rawEpisode, subject, index, nowIso) {
     title: textOrEmpty(rawEpisode.name_cn) || textOrEmpty(rawEpisode.name) || (episodeNumber !== null ? `第${episodeNumber}话` : '单集'),
     originalTitle: textOrEmpty(rawEpisode.name),
     airDate,
-    displayDateKey: airDate,
+    // Episodes without an airdate can still be placed by the subject's
+    // broadcast weekday. The API loads the '' bucket alongside dated rows.
+    displayDateKey: airDate || '',
     // Bangumi's episode endpoint has no broadcast clock. Exact times are
     // intentionally left empty here and are filled by ticket #5 on a best-effort basis.
     airTimeUtc: null,
@@ -355,12 +362,76 @@ function compareEpisodeTiebreakers(a, b) {
   if (subjectCompare !== 0) {
     return subjectCompare;
   }
-  const aNumber = a.episodeNumber === null ? Number.POSITIVE_INFINITY : a.episodeNumber;
-  const bNumber = b.episodeNumber === null ? Number.POSITIVE_INFINITY : b.episodeNumber;
+  const aNumber = a.episodeNumber === null || a.episodeNumber === undefined ? Number.POSITIVE_INFINITY : a.episodeNumber;
+  const bNumber = b.episodeNumber === null || b.episodeNumber === undefined ? Number.POSITIVE_INFINITY : b.episodeNumber;
   if (aNumber !== bNumber) {
     return aNumber - bNumber;
   }
   return compareText(a.id, b.id);
+}
+
+function getExactAirDate(episode) {
+  if (!episode || typeof episode.airTimeUtc !== 'string' || episode.airTimeUtc.trim() === '') {
+    return null;
+  }
+  const parsed = new Date(episode.airTimeUtc);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+// One rule for both Today and the weekly calendar:
+// 1. a valid exact instant is displayed in Beijing time and grouped by its Beijing day;
+// 2. otherwise the date supplied by Bangumi (which has no broadcast clock) is used;
+// 3. if even the date is absent, a known Bangumi weekday is placed in the requested week.
+function resolveEpisodeDateKey(episode, subject, weekStart) {
+  if (!episode || typeof episode !== 'object') {
+    return null;
+  }
+  const exactDate = getExactAirDate(episode);
+  if (exactDate) {
+    return getBeijingDateKey(exactDate);
+  }
+  const storedDateKey = normalizeDateKey(episode.displayDateKey) || normalizeDateKey(episode.airDate);
+  if (storedDateKey) {
+    return storedDateKey;
+  }
+  const monday = getWeekStartDateKey(weekStart);
+  const weekdayId = subject ? normalizeBangumiWeekday(subject.airWeekday) : null;
+  if (!monday || weekdayId === null) {
+    return null;
+  }
+  return getDateKeyForWeekdayInWeek(monday, weekdayId);
+}
+
+function buildAiringItem(episode, subject, dateKey) {
+  const exactDate = getExactAirDate(episode);
+  const numberValue = finiteNumber(episode.number);
+  const episodeNumber = numberValue !== null ? Math.trunc(numberValue) : null;
+  const subjectId = String(episode.subjectId);
+  return {
+    id: String(episode.id),
+    subjectId,
+    subjectName: textOrEmpty(subject.displayName) || textOrEmpty(subject.nameCn) || textOrEmpty(subject.name) || `未命名番剧 #${subjectId}`,
+    subjectOriginalName: textOrEmpty(subject.name),
+    coverUrl: textOrEmpty(subject.coverUrl),
+    episodeNumber: episodeNumber !== null && episodeNumber > 0 ? episodeNumber : null,
+    episodeLabel: episodeNumber !== null && episodeNumber > 0 ? `第${episodeNumber}话` : '单集',
+    timeText: exactDate ? formatBeijingTime(exactDate) : UNKNOWN_TIME_LABEL,
+    isTimeUnknown: !exactDate,
+    dateKey,
+    airTimeUtc: exactDate ? exactDate.toISOString() : null
+  };
+}
+
+function compareAiringItems(a, b) {
+  const aExact = getExactAirDate({ airTimeUtc: a.airTimeUtc });
+  const bExact = getExactAirDate({ airTimeUtc: b.airTimeUtc });
+  if (Boolean(aExact) !== Boolean(bExact)) {
+    return aExact ? -1 : 1;
+  }
+  if (aExact && bExact && aExact.getTime() !== bExact.getTime()) {
+    return aExact.getTime() - bExact.getTime();
+  }
+  return compareEpisodeTiebreakers(a, b);
 }
 
 function buildTodayView(input) {
@@ -370,6 +441,7 @@ function buildTodayView(input) {
     throw new TypeError('buildTodayView requires a valid now value');
   }
   const todayKey = getBeijingDateKey(nowDate);
+  const monday = getWeekStartDateKey(todayKey);
   const episodes = Array.isArray(options.episodes) ? options.episodes : [];
   const subjects = Array.isArray(options.subjects) ? options.subjects : [];
   const subjectMap = {};
@@ -384,57 +456,129 @@ function buildTodayView(input) {
     if (!episode || typeof episode !== 'object') {
       return;
     }
-    const episodeDay = episode.displayDateKey || episode.airDate;
-    if (episodeDay !== todayKey) {
+    const subject = subjectMap[String(episode.subjectId)];
+    if (!subject || subject.isAiring !== true || subject.airingStatus === 'ended') {
+      return;
+    }
+    const dateKey = resolveEpisodeDateKey(episode, subject, monday);
+    if (dateKey !== todayKey) {
+      return;
+    }
+    items.push(buildAiringItem(episode, subject, dateKey));
+  });
+
+  items.sort(compareAiringItems);
+  return {
+    dateKey: todayKey,
+    dateLabel: formatBeijingDateLabel(nowDate),
+    items
+  };
+}
+
+function formatWeekRangeLabel(startDateKey, endDateKey) {
+  const startKey = normalizeDateKey(startDateKey);
+  const endKey = normalizeDateKey(endDateKey);
+  if (!startKey || !endKey) {
+    return '';
+  }
+  const [startYear, startMonth, startDay] = startKey.split('-').map(Number);
+  const [endYear, endMonth, endDay] = endKey.split('-').map(Number);
+  if (startYear === endYear) {
+    return `${startYear}年${startMonth}月${startDay}日 – ${endMonth}月${endDay}日`;
+  }
+  return `${startYear}年${startMonth}月${startDay}日 – ${endYear}年${endMonth}月${endDay}日`;
+}
+
+function getDateKeyParts(dateKey) {
+  const key = normalizeDateKey(dateKey);
+  if (!key) {
+    return null;
+  }
+  const [year, month, day] = key.split('-').map(Number);
+  return {
+    year,
+    month,
+    day,
+    dateLabel: `${month}月${day}日`,
+    monthDay: `${String(month).padStart(2, '0')}/${String(day).padStart(2, '0')}`
+  };
+}
+
+function buildWeekView(input) {
+  const options = input || {};
+  const nowDate = toValidDate(options.now);
+  if (!nowDate) {
+    throw new TypeError('buildWeekView requires a valid now value');
+  }
+  const todayKey = getBeijingDateKey(nowDate);
+  const rawWeekStart = options.weekStart;
+  const anchorKey = rawWeekStart === undefined || rawWeekStart === null || rawWeekStart === ''
+    ? todayKey
+    : normalizeDateKey(rawWeekStart);
+  if (!anchorKey) {
+    throw new TypeError('buildWeekView requires a valid weekStart date');
+  }
+  const weekStart = getWeekStartDateKey(anchorKey);
+  const weekEnd = addDaysToDateKey(weekStart, 6);
+  const dayKeys = getWeekDateKeys(weekStart);
+  const days = dayKeys.map((dateKey, index) => {
+    const parts = getDateKeyParts(dateKey);
+    return {
+      dateKey,
+      weekdayLabel: WEEKDAY_LABELS[index],
+      dateLabel: parts.dateLabel,
+      monthDay: parts.monthDay,
+      isToday: dateKey === todayKey,
+      count: 0,
+      items: []
+    };
+  });
+  const dayByKey = {};
+  days.forEach((day) => {
+    dayByKey[day.dateKey] = day;
+  });
+
+  const episodes = Array.isArray(options.episodes) ? options.episodes : [];
+  const subjects = Array.isArray(options.subjects) ? options.subjects : [];
+  const subjectMap = {};
+  subjects.forEach((subject) => {
+    if (subject && subject.id !== undefined && subject.id !== null) {
+      subjectMap[String(subject.id)] = subject;
+    }
+  });
+
+  episodes.forEach((episode) => {
+    if (!episode || typeof episode !== 'object') {
       return;
     }
     const subject = subjectMap[String(episode.subjectId)];
     if (!subject || subject.isAiring !== true || subject.airingStatus === 'ended') {
       return;
     }
-
-    const parsedTime = typeof episode.airTimeUtc === 'string' && episode.airTimeUtc.trim() !== ''
-      ? new Date(episode.airTimeUtc)
-      : null;
-    const exactTime = parsedTime && !Number.isNaN(parsedTime.getTime()) ? parsedTime : null;
-    const episodeNumber = finiteNumber(episode.number) !== null ? Math.trunc(finiteNumber(episode.number)) : null;
-    const subjectId = String(episode.subjectId);
-    items.push({
-      id: String(episode.id),
-      subjectId,
-      subjectName: textOrEmpty(subject.displayName) || textOrEmpty(subject.nameCn) || textOrEmpty(subject.name) || `未命名番剧 #${subjectId}`,
-      subjectOriginalName: textOrEmpty(subject.name),
-      coverUrl: textOrEmpty(subject.coverUrl),
-      episodeNumber: episodeNumber !== null && episodeNumber > 0 ? episodeNumber : null,
-      episodeLabel: episodeNumber !== null && episodeNumber > 0 ? `第${episodeNumber}话` : '单集',
-      timeText: exactTime ? formatBeijingTime(exactTime) : UNKNOWN_TIME_LABEL,
-      isTimeUnknown: !exactTime,
-      dateKey: todayKey,
-      airTimeUtc: exactTime ? exactTime.toISOString() : null,
-      _sortTime: exactTime ? exactTime.getTime() : null
-    });
+    const dateKey = resolveEpisodeDateKey(episode, subject, weekStart);
+    const day = dateKey ? dayByKey[dateKey] : null;
+    if (!day) {
+      return;
+    }
+    day.items.push(buildAiringItem(episode, subject, dateKey));
   });
 
-  items.sort((a, b) => {
-    const aHasTime = a._sortTime !== null;
-    const bHasTime = b._sortTime !== null;
-    if (aHasTime !== bHasTime) {
-      return aHasTime ? -1 : 1;
-    }
-    if (aHasTime && a._sortTime !== b._sortTime) {
-      return a._sortTime - b._sortTime;
-    }
-    return compareEpisodeTiebreakers(a, b);
-  });
-
-  items.forEach((item) => {
-    delete item._sortTime;
+  let totalCount = 0;
+  days.forEach((day) => {
+    day.items.sort(compareAiringItems);
+    day.count = day.items.length;
+    totalCount += day.count;
   });
 
   return {
-    dateKey: todayKey,
-    dateLabel: formatBeijingDateLabel(nowDate),
-    items
+    weekStart,
+    weekEnd,
+    prevWeekStart: addDaysToDateKey(weekStart, -7),
+    nextWeekStart: addDaysToDateKey(weekStart, 7),
+    todayKey,
+    rangeLabel: formatWeekRangeLabel(weekStart, weekEnd),
+    days,
+    totalCount
   };
 }
 
@@ -455,6 +599,7 @@ module.exports = {
   UNKNOWN_TIME_LABEL,
   buildAiringSnapshot,
   buildTodayView,
+  buildWeekView,
   collectCalendarEntries,
   determineAiringStatus,
   getInfoboxValue,
@@ -463,5 +608,6 @@ module.exports = {
   normalizeSubject,
   parseEndDate,
   parseTotalEpisodes,
-  presentSyncStatus
+  presentSyncStatus,
+  resolveEpisodeDateKey
 };

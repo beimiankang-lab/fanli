@@ -47,7 +47,20 @@ const api = createApiHandler({
     },
 
     async listEpisodesForDay(dayKey) {
-      return fetchAllPages(() => db.collection('episodes').where({ displayDateKey: dayKey }));
+      const [dated, undated] = await Promise.all([
+        fetchAllPages(() => db.collection('episodes').where({ displayDateKey: dayKey })),
+        fetchAllPages(() => db.collection('episodes').where({ displayDateKey: '' }))
+      ]);
+      return dated.concat(undated);
+    },
+
+    async listEpisodesForRange(startKey, endKey) {
+      const range = command.gte(startKey).and(command.lte(endKey));
+      const [dated, undated] = await Promise.all([
+        fetchAllPages(() => db.collection('episodes').where({ displayDateKey: range })),
+        fetchAllPages(() => db.collection('episodes').where({ displayDateKey: '' }))
+      ]);
+      return dated.concat(undated);
     },
 
     async getSubjectsByIds(ids) {

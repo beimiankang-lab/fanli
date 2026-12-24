@@ -1,3 +1,5 @@
+@import "../../styles/airing-list.wxss";
+
 .calendar-page {
   padding-top: 32rpx;
 }
@@ -33,29 +35,151 @@
   line-height: 1.75;
 }
 
-.calendar-page .placeholder-card {
-  margin-top: 0;
+.calendar-week-card {
+  padding: 28rpx 22rpx 24rpx;
 }
 
-.week-bars {
+.week-nav {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+}
+
+.week-nav-btn {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-height: 64rpx;
+  margin: 0;
+  padding: 0 20rpx;
+  border-radius: 20rpx;
+  background-color: var(--color-primary-soft);
+  color: var(--color-primary-strong);
+  font-size: 24rpx;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.week-range-wrap {
   flex: 1;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0 8rpx;
+  text-align: center;
 }
 
-.week-bar {
+.week-range {
+  color: var(--color-text);
+  font-size: 23rpx;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.week-range-tag {
+  margin-top: 4rpx;
+  padding: 2rpx 14rpx;
+  border-radius: 99rpx;
+  background-color: var(--color-accent-soft);
+  color: var(--color-text);
+  font-size: 20rpx;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.week-strip {
+  display: flex;
+  align-items: stretch;
+  margin-top: 24rpx;
+}
+
+.week-day {
+  position: relative;
   flex: 1;
-  height: 58rpx;
-  margin-right: 8rpx;
-  border-radius: 10rpx;
-  background-color: var(--color-border);
+  min-width: 0;
+  width: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  margin: 0 3rpx;
+  padding: 18rpx 0 14rpx;
+  border: 2rpx solid transparent;
+  border-radius: 22rpx;
+  background-color: var(--color-surface-soft);
+  color: var(--color-text);
+  line-height: 1.25;
+  overflow: hidden;
 }
 
-.week-bar-last {
-  margin-right: 0;
+.week-day-today {
+  border-color: var(--color-accent);
 }
 
-.week-bar-on {
+.week-day-selected,
+.week-day-today.week-day-selected {
+  background-color: var(--color-action-bg);
+  color: var(--color-action-text);
+}
+
+.week-day-today.week-day-selected {
+  border-color: var(--color-accent);
+}
+
+.week-day-today-dot {
+  position: absolute;
+  top: 10rpx;
+  right: 10rpx;
+  width: 10rpx;
+  height: 10rpx;
+  border-radius: 50%;
   background-color: var(--color-accent);
+}
+
+.week-day-weekday {
+  color: var(--color-text-secondary);
+  font-size: 22rpx;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.week-day-selected .week-day-weekday {
+  color: var(--color-action-text);
+}
+
+.week-day-date {
+  margin-top: 4rpx;
+  color: var(--color-text);
+  font-size: 23rpx;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.week-day-selected .week-day-date {
+  color: var(--color-action-text);
+}
+
+.week-day-count {
+  margin-top: 4rpx;
+  color: var(--color-text-tertiary);
+  font-size: 20rpx;
+  line-height: 1.2;
+}
+
+.week-day-selected .week-day-count {
+  color: var(--color-action-text);
+}
+
+.calendar-list-card {
+  min-height: 340rpx;
+}
+
+.day-empty {
+  padding-top: 12rpx;
 }

@@ -140,6 +140,23 @@ function getDateKeyForWeekdayInWeek(weekStartDateKey, bangumiWeekdayId) {
   return addDaysToDateKey(weekStartDateKey, bangumiWeekdayId - 1);
 }
 
+// Weeks in the calendar always start on Monday (00:00 Beijing time).
+function getWeekStartDateKey(dateKey) {
+  const weekday = getWeekdayFromDateKey(dateKey);
+  if (weekday === null) {
+    return null;
+  }
+  return addDaysToDateKey(dateKey, -((weekday + 6) % 7));
+}
+
+function getWeekDateKeys(dateKey) {
+  const weekStart = getWeekStartDateKey(dateKey);
+  if (!weekStart) {
+    return [];
+  }
+  return Array.from({ length: 7 }, (_, index) => addDaysToDateKey(weekStart, index));
+}
+
 module.exports = {
   BEIJING_OFFSET_MS,
   addDaysToDateKey,
@@ -150,6 +167,8 @@ module.exports = {
   getBeijingParts,
   getDateKeyForWeekdayInWeek,
   getUtcDayNumber,
+  getWeekDateKeys,
+  getWeekStartDateKey,
   getWeekdayFromDateKey,
   normalizeDateKey,
   toValidDate
