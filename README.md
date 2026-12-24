@@ -9,7 +9,8 @@
 ## 文档
 
 - 产品规格（唯一事实来源）：[docs/spec.md](docs/spec.md)
-- 规格跟踪 Issue：#待创建
+- 规格跟踪 Issue（标签 `ready-for-agent`）：[#1](https://github.com/beimiankang-lab/fanli/issues/1)
+- 仓库地址：https://github.com/beimiankang-lab/fanli
 - 定稿标签：`spec-v1`
 
 ## 核心规则速览
