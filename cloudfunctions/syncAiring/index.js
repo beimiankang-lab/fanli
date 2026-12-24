@@ -1,0 +1,85 @@
+const cloud = require('wx-server-sdk');
+const { createSyncAiringHandler } = require('./handler');
+const { createBangumiDataSource } = require('./bangumi-source');
+
+cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
+
+const db = cloud.database();
+const WRITE_CONCURRENCY = 20;
+
+async function runInChunks(items, worker) {
+  for (let start = 0; start < items.length; start += WRITE_CONCURRENCY) {
+    await Promise.all(items.slice(start, start + WRITE_CONCURRENCY).map(worker));
+  }
+}
+
+const READ_PAGE_SIZE = 100;
+const READ_MAX_PAGES = 50;
+
+async function fetchAllPages(buildQuery) {
+  const all = [];
+  for (let page = 0; page < READ_MAX_PAGES; page += 1) {
+    const result = await buildQuery().skip(page * READ_PAGE_SIZE).limit(READ_PAGE_SIZE).get();
+    const rows = result && Array.isArray(result.data) ? result.data : [];
+    all.push(...rows);
+    if (rows.length < READ_PAGE_SIZE) {
+      break;
+    }
+  }
+  return all;
+}
+
+const repository = {
+  async commitAiringSnapshot(snapshot) {
+    const includedIds = new Set(snapshot.subjects.map((subject) => String(subject.id)));
+    const updatedAt = snapshot.summary && snapshot.summary.syncedAt ? snapshot.summary.syncedAt : new Date().toISOString();
+
+    // Entries that have dropped out of Bangumi's airing calendar are no longer
+    // active. Keep their cached documents for history, but never show them as airing.
+    const activeSubjects = await fetchAllPages(() => db.collection('subjects').where({ isAiring: true }));
+    const retired = activeSubjects.filter((subject) => !includedIds.has(String(subject._id)));
+    await runInChunks(retired, (subject) => db.collection('subjects').doc(subject._id).update({
+      data: {
+        isAiring: false,
+        airingStatus: 'ended',
+        updatedAt
+      }
+    }));
+
+    await runInChunks(snapshot.subjects, (subject) => db.collection('subjects').doc(String(subject.id)).set({
+      data: subject
+    }));
+    await runInChunks(snapshot.episodes, (episode) => db.collection('episodes').doc(String(episode.id)).set({
+      data: episode
+    }));
+  },
+
+  async saveSyncStatus(status) {
+    await db.collection('meta').doc('syncAiring').set({
+      data: status
+    });
+  },
+
+  async getSyncStatus() {
+    try {
+      const result = await db.collection('meta').doc('syncAiring').get();
+      return result && result.data ? result.data : null;
+    } catch (error) {
+      const code = error && (error.errCode !== undefined ? error.errCode : error.code);
+      const message = String(error && error.message ? error.message : '');
+      if (code === 'DATABASE_DOCUMENT_NOT_EXIST' || /not exist|does not exist|not found|记录不存在|不存在/i.test(message)) {
+        return null;
+      }
+      throw error;
+    }
+  }
+};
+
+const syncAiring = createSyncAiringHandler({
+  repository,
+  dataSource: createBangumiDataSource(),
+  now: () => new Date(),
+  logger: console
+});
+
+exports.main = async (event) => syncAiring.handle(event);

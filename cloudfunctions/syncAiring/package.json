@@ -1,0 +1,10 @@
+{
+  "name": "fanli-sync-airing",
+  "version": "0.1.0",
+  "private": true,
+  "description": "番历 syncAiring 云函数：同步并缓存 Bangumi 放送日历、连载条目与单集",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~4.0.3"
+  }
+}

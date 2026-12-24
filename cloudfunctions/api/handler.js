@@ -1,3 +1,6 @@
+const { getBeijingDateKey } = require('./shared/time');
+const { buildTodayView, presentSyncStatus } = require('./shared/airing');
+
 const SERVICE_NAME = 'api';
 
 function success(data) {
@@ -32,12 +35,49 @@ function createApiHandler(options) {
     });
   }
 
+  async function getToday() {
+    if (
+      typeof repository.listEpisodesForDay !== 'function' ||
+      typeof repository.getSubjectsByIds !== 'function' ||
+      typeof repository.getSyncStatus !== 'function'
+    ) {
+      throw new Error('repository does not support getToday');
+    }
+    const nowDate = now();
+    const dateKey = getBeijingDateKey(nowDate);
+    if (!dateKey) {
+      throw new Error('clock returned an invalid date');
+    }
+    const episodes = await repository.listEpisodesForDay(dateKey);
+    const subjectIds = [];
+    const seen = new Set();
+    (Array.isArray(episodes) ? episodes : []).forEach((episode) => {
+      const subjectId = episode && episode.subjectId !== undefined && episode.subjectId !== null
+        ? String(episode.subjectId)
+        : '';
+      if (subjectId && !seen.has(subjectId)) {
+        seen.add(subjectId);
+        subjectIds.push(subjectId);
+      }
+    });
+    const subjects = subjectIds.length ? await repository.getSubjectsByIds(subjectIds) : [];
+    const view = buildTodayView({ episodes, subjects, now: nowDate });
+    const sync = await repository.getSyncStatus();
+    return success({
+      ...view,
+      sync: presentSyncStatus(sync)
+    });
+  }
+
   async function handle(event) {
     const action = event && typeof event === 'object' ? event.action : undefined;
 
     try {
       if (action === 'handshake') {
         return await handshake();
+      }
+      if (action === 'getToday') {
+        return await getToday();
       }
       return failure('UNKNOWN_ACTION', '不支持的接口操作。');
     } catch (error) {

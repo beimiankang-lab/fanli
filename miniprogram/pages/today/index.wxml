@@ -24,7 +24,32 @@
     <view class="hero-accent" aria-hidden="true"></view>
   </view>
 
-  <view class="card placeholder-card">
+  <view class="card placeholder-card" wx:if="{{status === 'loading'}}">
+    <text class="section-title">正在准备今天的放送</text>
+    <text class="body-copy placeholder-copy">正在读取放送表，今天播什么马上就好。</text>
+    <view class="skeleton-row">
+      <view class="skeleton-block skeleton-cover"></view>
+      <view class="skeleton-copy">
+        <view class="skeleton-block skeleton-line skeleton-line-long"></view>
+        <view class="skeleton-block skeleton-line skeleton-line-short"></view>
+      </view>
+    </view>
+    <view class="skeleton-row">
+      <view class="skeleton-block skeleton-cover"></view>
+      <view class="skeleton-copy">
+        <view class="skeleton-block skeleton-line skeleton-line-mid"></view>
+        <view class="skeleton-block skeleton-line skeleton-line-short"></view>
+      </view>
+    </view>
+  </view>
+
+  <view class="card placeholder-card" wx:elif="{{status === 'error'}}">
+    <text class="section-title">今天暂时没取到放送</text>
+    <text class="body-copy placeholder-copy">{{errorMessage}}</text>
+    <button class="btn btn-primary" hover-class="is-pressed" bindtap="retryLoad">重新加载</button>
+  </view>
+
+  <view class="card placeholder-card" wx:elif="{{count === 0}}">
     <view class="empty-art">
       <view class="empty-tile">
         <view class="empty-tile-bar"></view>
@@ -36,10 +61,51 @@
         <view class="empty-line empty-line-short"></view>
       </view>
     </view>
-    <text class="section-title">今日放送正在准备中</text>
-    <text class="body-copy placeholder-copy">等真实放送表接入后，这里会按北京时间列出今天的更新安排。</text>
-    <button class="btn btn-secondary" hover-class="is-pressed" bindtap="goCalendar">看看周日历</button>
+    <block wx:if="{{syncState === 'never'}}">
+      <text class="section-title">还没有同步过放送表</text>
+      <text class="body-copy placeholder-copy">放送数据尚未加载。请先部署 syncAiring 云函数并手动触发一次同步，再来这里看看。</text>
+    </block>
+    <block wx:else>
+      <text class="section-title">今天没有放送上新</text>
+      <text class="body-copy placeholder-copy">放送表已读取，只是今天没有安排。可以看看其他日子，或稍后再来。</text>
+    </block>
+    <view class="notice notice-error" wx:if="{{syncNotice}}">
+      <text class="notice-text">{{syncNotice}}</text>
+    </view>
+    <view class="sync-row sync-row-empty" wx:if="{{syncLabel}}">
+      <view class="sync-dot sync-dot-{{syncState}}"></view>
+      <text class="sync-label">{{syncLabel}}</text>
+    </view>
+    <button class="btn btn-secondary" hover-class="is-pressed" bindtap="retryLoad">重新加载</button>
   </view>
 
-  <text class="footnote">所有时刻均按北京时间（UTC+8）呈现</text>
+  <view class="card placeholder-card" wx:elif="{{status === 'ready'}}">
+    <view class="list-heading">
+      <text class="section-title">今日放送</text>
+      <text class="list-count">共 {{count}} 部</text>
+    </view>
+    <view class="sync-row">
+      <view class="sync-dot sync-dot-{{syncState}}"></view>
+      <text class="sync-label">{{syncLabel}}</text>
+    </view>
+    <view class="notice notice-error" wx:if="{{syncNotice}}">
+      <text class="notice-text">{{syncNotice}}</text>
+    </view>
+
+    <view class="airing-row {{index === items.length - 1 ? 'airing-row-last' : ''}}" wx:for="{{items}}" wx:key="id">
+      <image wx:if="{{item.coverUrl}}" class="airing-cover" src="{{item.coverUrl}}" mode="aspectFill" lazy-load="true" aria-label="{{item.subjectName}} 封面"></image>
+      <view wx:else class="airing-cover airing-cover-fallback">
+        <text class="cover-fallback-glyph">番</text>
+      </view>
+      <view class="airing-copy">
+        <text class="airing-name">{{item.subjectName}}</text>
+        <text class="airing-episode">{{item.episodeLabel}}</text>
+      </view>
+      <view class="airing-time {{item.isTimeUnknown ? 'airing-time-unknown' : ''}}">
+        <text class="airing-time-value">{{item.timeText}}</text>
+      </view>
+    </view>
+  </view>
+
+  <text class="footnote">所有时刻均按北京时间（UTC+8）呈现；未收录精确时刻的条目显示为「具体时刻未定」。</text>
 </view>
