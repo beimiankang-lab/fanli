@@ -1,0 +1,42 @@
+[
+  {
+    "id": 204011,
+    "title": {
+      "romaji": "PSYREN",
+      "english": "PSYREN",
+      "native": "PSYREN -サイレン-",
+      "userPreferred": "PSYREN -サイレン-"
+    },
+    "synonyms": [],
+    "format": "TV",
+    "status": "RELEASING",
+    "episodes": 10,
+    "startDate": { "year": 2026, "month": 10, "day": 5 },
+    "airingSchedule": {
+      "nodes": [
+        { "episode": 1, "airingAt": 1791208800 },
+        { "episode": 2, "airingAt": 1791813600 }
+      ]
+    }
+  },
+  {
+    "id": 160803,
+    "title": {
+      "romaji": "Mahou Shoujo Ikusei Keikaku restart",
+      "english": "Magical Girl Raising Project restart",
+      "native": "魔法少女育成計画 restart",
+      "userPreferred": "魔法少女育成計画 restart"
+    },
+    "synonyms": [],
+    "format": "TV",
+    "status": "RELEASING",
+    "episodes": 12,
+    "startDate": { "year": 2026, "month": 10, "day": 6 },
+    "airingSchedule": {
+      "nodes": [
+        { "episode": 1, "airingAt": 1791219600 },
+        { "episode": 2, "airingAt": 1791824400 }
+      ]
+    }
+  }
+]

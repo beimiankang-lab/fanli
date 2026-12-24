@@ -4,7 +4,7 @@
 
 「番历」是一个原生微信小程序（微信云开发）：自动同步日本连载番的放送日历，按北京时间展示今天与本周的安排；可以搜索、收藏番剧，按番独立开关更新提醒，并在详情页查看制作公司、导演、Staff、角色与 CV 等完整资料。
 
-**当前状态：产品规格已定稿（`spec-v1`）；正在按 ticket 落地代码。前三张切片（#2 品牌化小程序外壳与云端握手；#3 放送同步与「今日」；#4 周日历）已实现并通过本地测试；真实微信云环境部署与真机验收仍待 AppID、云环境与订阅模板就绪。其余能力见 [Issue #2–#12](https://github.com/beimiankang-lab/fanli/issues)。**
+**当前状态：产品规格已定稿（`spec-v1`）；正在按 ticket 落地代码。前四张切片（#2 品牌化小程序外壳与云端握手；#3 放送同步与「今日」；#4 周日历；#5 精确开播时刻）已实现并通过本地测试；真实微信云环境部署与真机验收仍待 AppID、云环境与订阅模板就绪。其余能力见 [Issue #2–#12](https://github.com/beimiankang-lab/fanli/issues)。**
 
 ## 文档
 
@@ -53,6 +53,14 @@
 - 周起始日固定为周一，跨月、跨年以及 UTC 与北京日期不同的边界都有本地测试；只有放送星期、没有日期的单集以空 `displayDateKey` 缓存，读取时与当周日期范围一并加载后再按星期归日。
 - 页面具备加载、正常、空（尚未同步 / 本周无放送 / 某天无放送三种文案）与失败可重试状态；`api` 新增 `getWeek` 动作，使用假仓储与固定时钟测试周与日列表。
 
+第 4 张切片（[#5 精确开播时刻](https://github.com/beimiankang-lab/fanli/issues/5)）：
+
+- `syncAiring` 仍以 Bangumi 决定放送日期与单集，额外向 AniList 公共 GraphQL 查询候选；仅在规范化标题（含别名）匹配且首映日期与 Bangumi 相差不超过 1 个日历日时接受候选，并且要有可用的 `airingSchedule` 才写入精确时刻。AniList 只用于时刻，不用于简介、Staff、角色、评分等资料。
+- 精确时刻规范化为 UTC ISO 写入 `subjects`/`episodes` 的 `airTimeUtc` 并设置 `hasExactTime`，同时把单集 `displayDateKey` 更新为北京时间日期。成功补全后，今日与周日历按新时刻展示、按北京时间归日并正确排序；午夜跨日、排序与未知时刻排在后面的行为有固定时钟测试。
+- 只补全缺失值。同步开始时会读取上次缓存中已验证的精确时刻并优先恢复，之后才对仍缺失的条目查询 AniList；已有可靠时刻不会被新结果覆盖，重复同步幂等且不产生重复条目。AniList 匹配不到、match 有作品但无可用单集时刻、超时或接口报错时，相关条目保持 `airTimeUtc: null`、`hasExactTime: false`，继续显示「具体时刻未定」，Bangumi 数据照常提交、同步状态仍为 `ok`。
+- 单条查询失败不会阻塞主流程；同一轮连续失败达到 3 次后会跳过本轮剩余待补全条目。同步结果的 `summary.preciseTimes` 记录 `provider`、`restoredCachedEpisodes`、`attemptedSubjects`、`matchedSubjects`、`filledEpisodes`、`noTimeSubjectIds`、`unmatchedSubjectIds`、`failedSubjects`（含 `subjectId` 与错误码）与 `skippedSubjectIds`，用于排查补全范围。
+- AniList 适配层只存在于 `cloudfunctions/syncAiring/`；小程序端与 `api` 云函数都不调用 AniList，也没有任何第三方凭据。测试使用样例与注入的请求函数，不访问真实 AniList。
+
 搜索、详情、收藏、提醒开关与推送、站内标记由后续 ticket 实现；「日历」页首版不做月历、追番筛选和详情入口。
 
 ## 本地测试
@@ -63,7 +71,7 @@
 npm test
 ```
 
-当前共有 60 个本地测试。测试只验证注入假仓储/假时钟的处理器、纯逻辑、配置与契约，不会调用真实微信接口或第三方番剧 API，也不需要云环境。真实 Bangumi 接口的手工冒烟不作为测试依赖。
+当前共有 80 个本地测试。测试只验证注入假仓储/假时钟的处理器、纯逻辑、配置与契约，不会调用真实微信接口或第三方番剧 API，也不需要云环境。真实 Bangumi 接口的手工冒烟不作为测试依赖。
 
 ## 导入微信开发者工具与首次同步
 
@@ -72,6 +80,7 @@ npm test
 3. 在云开发控制台创建集合 `meta`、`subjects`、`episodes`，权限设为仅云函数可读写（小程序端只通过 `api` 云函数读取）。建议创建索引：
    - `subjects`：`isAiring` 升序（同步时查找需要退役的旧条目）。
    - `episodes`：`displayDateKey` 升序（「今日」按北京时间日期、「日历」按日期范围读取单集；没有日期的单集以空字符串保存，并由同一索引覆盖读取）。
+   - `subjects`、`episodes`：`hasExactTime` 升序（同步开始前读取上次验证过的精确时刻，用于幂等保留已有时间；建议建立该索引）。
    - `meta`：无需额外索引；`subjects`、`episodes` 的 `_id` 使用默认索引。
 4. 在开发者工具中右键 `cloudfunctions/api`，选择「上传并部署：云端安装依赖」。
 5. 右键 `cloudfunctions/syncAiring`，选择「上传并部署：云端安装依赖」。再上传 `cloudfunctions/syncAiring/config.json` 中的定时触发器（或在云开发控制台为 `syncAiring` 新建定时触发器，cron 为 `0 0 4 * * * *`，按北京时间每日 04:00 触发）。
@@ -87,14 +96,14 @@ npm test
 ```text
 miniprogram/          原生微信小程序：页面、主题、资源、北京日期工具
 cloudfunctions/api/   api 云函数；handler.js 是可本地测试的纯处理器，index.js 是云数据库薄入口
-cloudfunctions/syncAiring/  Bangumi 同步云函数：handler.js、bangumi-source.js、config.json 定时触发器
+cloudfunctions/syncAiring/  Bangumi 同步与 AniList 精确时刻补全云函数：handler.js、bangumi-source.js、anilist-source.js、config.json 定时触发器
 miniprogram/styles/   今日与周历共用的放送列表样式 airing-list.wxss
-shared/               纯逻辑单一来源：time.js（UTC+8 与周起算）、airing.js（规范化、今日与周历视图）
+shared/               纯逻辑单一来源：time.js（UTC+8 与周起算）、airing.js（规范化、今日与周历视图）、precision.js（AniList 匹配与精确时刻回填）
 tests/                node:test 本地测试
 docs/spec.md          产品规格（唯一事实来源）
 ```
 
-`shared/` 下的 `time.js` 与 `airing.js` 会复制到 `cloudfunctions/api/shared/` 和 `cloudfunctions/syncAiring/shared/`，因为各云函数独立部署。修改后请同步这三处；契约测试会拦截不一致。
+`shared/` 下的 `time.js`、`airing.js` 会复制到 `cloudfunctions/api/shared/` 和 `cloudfunctions/syncAiring/shared/`，`precision.js` 只复制到 `cloudfunctions/syncAiring/shared/`，因为各云函数独立部署。修改后请同步对应副本；契约测试会拦截不一致。
 
 ## 开始之前需要准备
 

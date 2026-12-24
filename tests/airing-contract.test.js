@@ -15,6 +15,51 @@ test('shared airing and time modules are identical in the source and both cloud 
     assert.equal(read(`cloudfunctions/api/shared/${fileName}`), source, `api/shared/${fileName} is stale`);
     assert.equal(read(`cloudfunctions/syncAiring/shared/${fileName}`), source, `syncAiring/shared/${fileName} is stale`);
   }
+  assert.equal(
+    read('cloudfunctions/syncAiring/shared/precision.js'),
+    read('shared/precision.js'),
+    'syncAiring/shared/precision.js is stale'
+  );
+});
+
+function listTextFiles(directory) {
+  const extensions = new Set(['.js', '.json', '.wxml', '.wxss']);
+  const files = [];
+  for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+    const fullPath = path.join(directory, entry.name);
+    if (entry.isDirectory()) {
+      files.push(...listTextFiles(fullPath));
+    } else if (extensions.has(path.extname(entry.name))) {
+      files.push(fullPath);
+    }
+  }
+  return files;
+}
+
+test('AniList enrichment stays in syncAiring and is never called or imported from the mini program or api function', () => {
+  for (const directory of ['miniprogram', 'cloudfunctions/api']) {
+    for (const file of listTextFiles(path.join(ROOT, directory))) {
+      const relative = path.relative(ROOT, file);
+      assert.equal(
+        /anilist-source|graphql\.anilist\.co|searchMedia/i.test(fs.readFileSync(file, 'utf8')),
+        false,
+        `${relative} must not call or import AniList`
+      );
+    }
+  }
+  const handler = read('cloudfunctions/syncAiring/handler.js');
+  assert.match(handler, /matchAnilistMedia/);
+  assert.match(handler, /applyPreciseTimes/);
+  assert.match(read('cloudfunctions/syncAiring/index.js'), /createAnilistSource\(\)/);
+  assert.match(read('cloudfunctions/syncAiring/index.js'), /getCachedPreciseTimes/);
+  assert.match(read('cloudfunctions/syncAiring/anilist-source.js'), /graphql\.anilist\.co/);
+});
+
+test('README documents the AniList fallback, cached exact-time fields and sync status bookkeeping', () => {
+  const readme = read('README.md');
+  for (const term of ['AniList', '具体时刻未定', 'hasExactTime', 'restoredCachedEpisodes', 'failedSubjects', 'skippedSubjectIds']) {
+    assert.match(readme, new RegExp(term));
+  }
 });
 
 test('syncAiring has a deployable daily 04:00 timer and only talks to the external source inside the cloud function', () => {

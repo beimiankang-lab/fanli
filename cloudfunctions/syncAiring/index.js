@@ -1,6 +1,7 @@
 const cloud = require('wx-server-sdk');
 const { createSyncAiringHandler } = require('./handler');
 const { createBangumiDataSource } = require('./bangumi-source');
+const { createAnilistSource } = require('./anilist-source');
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 
@@ -72,12 +73,33 @@ const repository = {
       }
       throw error;
     }
+  },
+
+  async getCachedPreciseTimes() {
+    // Before the current snapshot is committed, these are the exact times
+    // verified by earlier syncs. Keep them separate from Bangumi's date-only
+    // rows so AniList can fill gaps without ever overwriting cached facts.
+    const exactEpisodes = await fetchAllPages(() => db.collection('episodes').where({ hasExactTime: true }));
+    const exactSubjects = await fetchAllPages(() => db.collection('subjects').where({ hasExactTime: true }));
+    return {
+      episodes: exactEpisodes.map((row) => ({
+        id: row.id !== undefined && row.id !== null ? row.id : row._id,
+        subjectId: row.subjectId,
+        number: row.number,
+        airTimeUtc: row.airTimeUtc
+      })),
+      subjects: exactSubjects.map((row) => ({
+        id: row.id !== undefined && row.id !== null ? row.id : row._id,
+        airTimeUtc: row.airTimeUtc
+      }))
+    };
   }
 };
 
 const syncAiring = createSyncAiringHandler({
   repository,
   dataSource: createBangumiDataSource(),
+  precisionSource: createAnilistSource(),
   now: () => new Date(),
   logger: console
 });

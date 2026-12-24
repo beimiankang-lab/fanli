@@ -1,6 +1,8 @@
 const { buildAiringSnapshot, collectCalendarEntries, isSupportedJapaneseSubject, presentSyncStatus } = require('./shared/airing');
+const { applyPreciseTimes, matchAnilistMedia } = require('./shared/precision');
 
 const FETCH_CONCURRENCY = 4;
+const DEFAULT_PRECISION_FAILURE_LIMIT = 3;
 
 function success(data) {
   return { ok: true, data };
@@ -59,6 +61,10 @@ function createSyncAiringHandler(options) {
   const settings = options || {};
   const repository = settings.repository;
   const dataSource = settings.dataSource;
+  const precisionSource = settings.precisionSource && typeof settings.precisionSource.searchMedia === 'function'
+    ? settings.precisionSource
+    : null;
+  const precisionFailureLimit = Math.max(1, Math.trunc(Number(settings.precisionFailureLimit) || DEFAULT_PRECISION_FAILURE_LIMIT));
   const now = settings.now || (() => new Date());
   const logger = settings.logger || console;
 
@@ -87,6 +93,94 @@ function createSyncAiringHandler(options) {
         logger.warn('[syncAiring] 读取上次同步状态失败，将继续本次同步', error);
       }
       return null;
+    }
+  }
+
+  async function readCachedPreciseTimes() {
+    if (typeof repository.getCachedPreciseTimes !== 'function') {
+      return { episodes: [], subjects: [] };
+    }
+    const cached = await repository.getCachedPreciseTimes();
+    if (!cached || typeof cached !== 'object') {
+      return { episodes: [], subjects: [] };
+    }
+    return {
+      episodes: Array.isArray(cached.episodes) ? cached.episodes : [],
+      subjects: Array.isArray(cached.subjects) ? cached.subjects : []
+    };
+  }
+
+  async function enrichPreciseTimes(snapshot, preciseSummary) {
+    if (!precisionSource) {
+      return;
+    }
+    const subjectById = new Map(snapshot.subjects.map((subject) => [String(subject.id), subject]));
+    const untimedSubjectIds = [];
+    const seenUntimedSubjects = new Set();
+    snapshot.episodes.forEach((episode) => {
+      const subjectId = String(episode.subjectId);
+      if (episode.hasExactTime === true || seenUntimedSubjects.has(subjectId) || !subjectById.has(subjectId)) {
+        return;
+      }
+      seenUntimedSubjects.add(subjectId);
+      untimedSubjectIds.push(subjectId);
+    });
+    untimedSubjectIds.sort((a, b) => {
+      const aNumber = Number(a);
+      const bNumber = Number(b);
+      if (Number.isFinite(aNumber) && Number.isFinite(bNumber) && aNumber !== bNumber) {
+        return aNumber - bNumber;
+      }
+      return a < b ? -1 : a > b ? 1 : 0;
+    });
+
+    let consecutiveFailures = 0;
+    for (const subjectId of untimedSubjectIds) {
+      if (consecutiveFailures >= precisionFailureLimit) {
+        preciseSummary.skippedSubjectIds.push(subjectId);
+        continue;
+      }
+      const subject = subjectById.get(subjectId);
+      const query = [subject.name, subject.nameCn, subject.displayName].find(
+        (value) => typeof value === 'string' && value.trim().length > 0
+      );
+      if (!query) {
+        preciseSummary.unmatchedSubjectIds.push(subjectId);
+        continue;
+      }
+      preciseSummary.attemptedSubjects += 1;
+      let candidates;
+      try {
+        candidates = await precisionSource.searchMedia(query);
+      } catch (error) {
+        consecutiveFailures += 1;
+        preciseSummary.failedSubjects.push({
+          subjectId,
+          code: error && typeof error.code === 'string' ? error.code : 'ANILIST_ERROR'
+        });
+        if (logger && typeof logger.warn === 'function') {
+          logger.warn(`[syncAiring] AniList 精确时刻查询失败（${subjectId}）`, error);
+        }
+        continue;
+      }
+      consecutiveFailures = 0;
+      const match = matchAnilistMedia(subject, candidates);
+      if (match.status === 'matched') {
+        preciseSummary.matchedSubjects += 1;
+        const applied = applyPreciseTimes(snapshot, {
+          episodes: match.episodeTimes.map((item) => ({
+            subjectId,
+            number: item.episodeNumber,
+            airTimeUtc: item.airTimeUtc
+          })),
+          subjects: []
+        });
+        preciseSummary.filledEpisodes += applied.appliedEpisodes;
+      } else if (match.status === 'no_time') {
+        preciseSummary.noTimeSubjectIds.push(subjectId);
+      } else {
+        preciseSummary.unmatchedSubjectIds.push(subjectId);
+      }
     }
   }
 
@@ -128,6 +222,26 @@ function createSyncAiringHandler(options) {
         error.code = 'EMPTY_CATALOG';
         throw error;
       }
+
+      const preciseSummary = {
+        provider: precisionSource ? 'anilist' : null,
+        restoredCachedEpisodes: 0,
+        attemptedSubjects: 0,
+        matchedSubjects: 0,
+        filledEpisodes: 0,
+        noTimeSubjectIds: [],
+        unmatchedSubjectIds: [],
+        failedSubjects: [],
+        skippedSubjectIds: []
+      };
+      // Restore previously verified times first. That both keeps them from
+      // being lost until AniList responds and guarantees the best-effort pass
+      // never overwrites a cached exact time.
+      const cachedPrecise = await readCachedPreciseTimes();
+      const restored = applyPreciseTimes(snapshot, cachedPrecise);
+      preciseSummary.restoredCachedEpisodes = restored.appliedEpisodes;
+      await enrichPreciseTimes(snapshot, preciseSummary);
+      snapshot.summary.preciseTimes = preciseSummary;
 
       await repository.commitAiringSnapshot(snapshot);
 

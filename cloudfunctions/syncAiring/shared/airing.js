@@ -152,6 +152,8 @@ function normalizeSubject(rawDetail, calendarEntry, nowIso) {
     isJapanese: metaTags.indexOf('日本') !== -1,
     metaTags,
     episodeCount: 0,
+    airTimeUtc: null,
+    hasExactTime: false,
     syncedAt: nowIso,
     updatedAt: nowIso
   };
