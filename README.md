@@ -232,7 +232,7 @@ npm run init:cloud
 - [ ] 完成小程序主体注册、认证（如平台要求）与**小程序备案**，确认服务类目可用于放送日历/追番工具。
 - [ ] 在微信公众平台填写并发布**隐私保护指引**，核对与本 README「隐私说明」及实际后台能力一致。
 - [ ] 完成**订阅消息模板申请**（一次性订阅），取得模板 ID 与 `name`、`episode`、`time` 三个关键词映射；同步 `shared/template-config.js`、`cloudfunctions/api/shared/template-config.js`、`cloudfunctions/pushReminders/shared/template-config.js` 与 `miniprogram/config.js`，然后重新部署 `api` 和 `pushReminders`。
-- [ ] 确认 `project.config.json` 的 AppID 已是你的正式小程序（当前为 `wx3ce111419f845422`），并确认 `miniprogram/config.js` 的云环境 ID 正确（当前为 `fanli-d5gg0zv7db59a0d0`；换环境时修改）；仓库和 Issue 中不得出现 AppSecret 或 SecretKey，不要提交 `.env` 或 `project.private.config.json`（开发者工具导入后会生成本地私有配置，`.gitignore` 已忽略它）。
+- [ ] 确认 `project.config.json` 的 AppID 已是你的正式小程序（当前为 `wx3ce111419f845422`），并确认 `miniprogram/config.js` 的云环境 ID 正确（当前为 `fanli-d5ggmwg1qc25e66d1`；换环境时修改）；仓库和 Issue 中不得出现 AppSecret 或 SecretKey，不要提交 `.env` 或 `project.private.config.json`（开发者工具导入后会生成本地私有配置，`.gitignore` 已忽略它）。
 - [ ] 在正式云环境运行一次 `npm run init:cloud`，确认 6 个集合、7 个索引与 `ADMINONLY` 权限；再运行一次确认幂等（不重建、不清空已有数据）。
 - [ ] 部署 `api`、`syncAiring`、`pushReminders` 三个云函数与两个定时触发器（每日 04:00 同步、每 5 分钟推送），上传 `subscribeMessage.send` 权限；启用 GitHub Actions 的 **Refresh airing snapshot** 并成功生成 `snapshot` 分支；手动触发 `syncAiring` 成功且 `getToday` 能读到数据。
 - [ ] 按「在模拟器和真机上走一遍」验收；在真机确认订阅消息真实送达、合并、跳转与额度扣减。

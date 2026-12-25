@@ -5,6 +5,20 @@ const { createBangumiDataSource } = require('../cloudfunctions/syncAiring/bangum
 const { createAnilistSource } = require('../cloudfunctions/syncAiring/anilist-source');
 const { parseAiringSnapshotDocument } = require('../shared/snapshot');
 
+const DEFAULT_BANGUMI_BASE_URLS = [
+  'https://api.agm.lat',
+  'https://bgmapi.anibt.net',
+  'https://api.bgm.tv'
+];
+
+function resolveBangumiBaseUrls() {
+  const explicit = String(process.env.BANGUMI_BASE_URL || '').trim();
+  if (explicit) {
+    return [explicit];
+  }
+  return DEFAULT_BANGUMI_BASE_URLS;
+}
+
 function readPrevious(filePath) {
   if (!filePath) {
     return { episodes: [], subjects: [] };
@@ -54,17 +68,25 @@ async function main() {
     }
   };
 
-  const handler = createSyncAiringHandler({
-    repository,
-    dataSource: createBangumiDataSource(),
-    precisionSource: createAnilistSource(),
-    now: () => new Date(),
-    logger: console
-  });
-
-  const result = await handler.runSync();
+  let result = null;
+  for (const baseUrl of resolveBangumiBaseUrls()) {
+    console.log(`[build-snapshot] 尝试 Bangumi 上游：${baseUrl}`);
+    capturedSnapshot = null;
+    const handler = createSyncAiringHandler({
+      repository,
+      dataSource: createBangumiDataSource({ baseUrl }),
+      precisionSource: createAnilistSource(),
+      now: () => new Date(),
+      logger: console
+    });
+    result = await handler.runSync();
+    if (result && result.ok === true && capturedSnapshot) {
+      break;
+    }
+    console.warn(`[build-snapshot] 上游不可用：${baseUrl}`, JSON.stringify(result && result.error));
+  }
   if (!result || result.ok !== true || !capturedSnapshot) {
-    console.error('[build-snapshot] 同步失败:', JSON.stringify(result));
+    console.error('[build-snapshot] 所有 Bangumi 上游均失败；可设置 BANGUMI_BASE_URL 指向可用镜像后重试。');
     process.exitCode = 1;
     return;
   }
