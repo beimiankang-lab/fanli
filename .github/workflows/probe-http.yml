@@ -54,3 +54,6 @@ jobs:
       - name: Probe handler directly
         run: |
           node -e "const {createSyncAiringHandler}=require('./cloudfunctions/syncAiring/handler'); const {createBangumiDataSource}=require('./cloudfunctions/syncAiring/bangumi-source'); const repo={commitAiringSnapshot:async()=>{},saveSyncStatus:async()=>{},getSyncStatus:async()=>null,getCachedPreciseTimes:async()=>({episodes:[],subjects:[]})}; createSyncAiringHandler({repository:repo,dataSource:createBangumiDataSource({baseUrl:'https://api.bgm.tv'}),now:()=>new Date(),logger:console}).runSync().then(r=>console.log('handler',JSON.stringify(r).slice(0,300))).catch(e=>console.log('handler-err',e));"
+      - name: Probe repeated sequential requests
+        run: |
+          node -e "const {createBangumiDataSource}=require('./cloudfunctions/syncAiring/bangumi-source'); (async()=>{for(let i=0;i<4;i++){const t=Date.now(); try{const p=await createBangumiDataSource({baseUrl:'https://api.bgm.tv'}).fetchCalendar(); console.log('seq-ok',i,p.length,Date.now()-t);}catch(e){console.log('seq-err',i,e.code,e.message,Date.now()-t);}}})();"
