@@ -47,3 +47,7 @@ jobs:
       - name: Probe actual repo requestJson
         run: |
           node -e "const {defaultRequestJson}=require('./cloudfunctions/syncAiring/bangumi-source'); defaultRequestJson('https://api.bgm.tv/calendar',{headers:{'User-Agent':'fanli/0.1.0 (https://github.com/beimiankang-lab/fanli)',Accept:'application/json'},timeoutMs:10000}).then(p=>console.log('actual-ok',Array.isArray(p),p.length)).catch(e=>console.log('actual-err',e.code,e.message));"
+      - name: Probe actual dataSource and builder
+        run: |
+          node -e "const {createBangumiDataSource}=require('./cloudfunctions/syncAiring/bangumi-source'); createBangumiDataSource({baseUrl:'https://api.bgm.tv'}).fetchCalendar().then(p=>console.log('source-ok',p.length)).catch(e=>console.log('source-err',e.code,e.message));"
+          timeout 120 node scripts/build-airing-snapshot.js /tmp/out.json
