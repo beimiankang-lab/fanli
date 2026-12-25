@@ -52,11 +52,16 @@ test('all three cloud functions, both timer trigger configs and the subscribe-me
   }
 
   const sync = JSON.parse(read('cloudfunctions/syncAiring/config.json'));
+  assert.equal(sync.timeout, 60);
   assert.deepEqual(sync.triggers, [{ name: 'dailySyncAiring', type: 'timer', config: '0 0 4 * * * *' }]);
 
   const push = JSON.parse(read('cloudfunctions/pushReminders/config.json'));
+  assert.equal(push.timeout, 60);
   assert.deepEqual(push.triggers, [{ name: 'pushRemindersEveryFiveMinutes', type: 'timer', config: '0 */5 * * * * *' }]);
   assert.deepEqual(push.permissions.openapi, ['subscribeMessage.send']);
+
+  const api = JSON.parse(read('cloudfunctions/api/config.json'));
+  assert.equal(api.timeout, 60);
 });
 
 test('private configuration is ignored and no secret-bearing config files are tracked in the working tree', () => {

@@ -159,12 +159,15 @@ npm run init:cloud
 - 自动创建 7 个升序非唯一索引：`subjects.isAiring`、`subjects.hasExactTime`、`episodes.subjectId`、`episodes.displayDateKey`、`episodes.hasExactTime`、`follows.openid`、`follows.remind`。`_id` 使用默认索引；其他字段由前面切片里的真实查询路径决定。
 - 脚本可重复运行：只创建缺失的集合与索引，已存在的集合、索引和数据都保留，不删除或清空任何东西。若 `miniprogram/config.js` 的环境 ID 或模板仍是占位，脚本会在成功初始化数据库后打印「还需要手动处理」的警告；占位模板不阻塞数据库初始化。
 - 本脚本的幂等、权限与索引契约已用假数据库驱动器在本地测试；真实云环境执行需由你在拥有权限的终端运行。执行后请到云开发控制台确认 6 个集合、7 个索引与数据库权限，第二次运行应显示「新建 0 个 / 已存在并保留」。
+- 没有腾讯云 API 密钥时，也可以在微信开发者工具的云开发控制台（或它的 `wechatide` CLI）逐个新建集合与前面列出的索引，再在控制台把每个集合的「数据权限」改为「仅管理端可读写（ADMINONLY）」；数据库权限不会阻塞云函数运行，但上线前必须设置，否则模拟器里的客户端可能直接读到集合。`wechatide` 的结构工具只能建集合和索引，不能改权限。
 
 ### 3. 部署云函数与定时配置
 
 1. 右键 `cloudfunctions/api`，选择「上传并部署：云端安装依赖」。它提供握手、`getToday`、`getWeek`、`search`、`getDetail`、`getFollows`、`follow`、`unfollow`、`getQuota`、`recordSubscription` 与 `setReminder`；没有定时器。
 2. 右键 `cloudfunctions/syncAiring`，选择「上传并部署：云端安装依赖」，并上传 `cloudfunctions/syncAiring/config.json` 里的定时触发器（或在云开发控制台为 `syncAiring` 新建定时触发器，cron `0 0 4 * * * *`，按北京时间每日 04:00 触发）。部署后在云开发控制台用测试事件 `{}` 或 `{"action":"sync"}` 手动触发一次同步；成功时返回 `ok: true` 与 `summary`，也可以传 `{"action":"status"}` 只查状态。
 3. 右键 `cloudfunctions/pushReminders`，选择「上传并部署：云端安装依赖」，并上传 `cloudfunctions/pushReminders/config.json` 里的定时触发器（cron `0 */5 * * * * *`，即每 5 分钟）与云调用权限 `subscribeMessage.send`。部署后可用测试事件 `{}` 手动触发一次；返回的 `summary` 含 `plans`、`sent`、`failed`、`retryableFailed` 与 `skipped`，每次尝试都写入数据库 `pushLogs`。
+
+三个云函数目录的 `config.json` 都声明了 `"timeout": 60`（`api` 的配置文件只含超时时间）。**部署后请确认函数配置里的执行超时时间是 60 秒**：新环境默认只有 3 秒，`api` 的搜索/详情以及 `syncAiring` 的 Bangumi + AniList 请求会被直接掐断，表现为模拟器提示旧版错误或同步超时。`wechatide -c dsh cloud_fn_info --env <环境 ID> --names api,syncAiring,pushReminders` 的返回里可看到每个函数的 `timeout`；如果不是 60，请在云开发控制台把函数超时时间改为 60 秒后重新部署。
 
 ### 4. 在模拟器和真机上走一遍
 
