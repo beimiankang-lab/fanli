@@ -74,3 +74,22 @@ jobs:
           const repo = { commitAiringSnapshot: async () => {}, saveSyncStatus: async () => {}, getSyncStatus: async () => null, getCachedPreciseTimes: async () => ({ episodes: [], subjects: [] }) };
           createSyncAiringHandler({ repository: repo, dataSource: ds, now: () => new Date(), logger: console }).runSync().then((r) => console.log('wrapped-handler', JSON.stringify(r).slice(0, 200)));
           NODE
+      - name: Probe sequential subject requests
+        run: |
+          node - <<'NODE'
+          const { createBangumiDataSource } = require('./cloudfunctions/syncAiring/bangumi-source');
+          const { collectCalendarEntries } = require('./cloudfunctions/syncAiring/shared/airing');
+          (async () => {
+            const ds = createBangumiDataSource({ baseUrl: 'https://api.bgm.tv' });
+            const cal = await ds.fetchCalendar();
+            const ids = Array.from(new Set(collectCalendarEntries(cal).map((e) => e.item.id)));
+            console.log('ids', ids.length);
+            let ok = 0; let failed = 0;
+            for (const id of ids) {
+              const t = Date.now();
+              try { await ds.fetchSubject(id); ok++; if (ok % 20 === 0) console.log('progress', ok, Date.now() - t); }
+              catch (e) { failed++; console.log('subject-fail', id, e.code, e.message, Date.now() - t); }
+            }
+            console.log('summary', ok, failed);
+          })();
+          NODE
