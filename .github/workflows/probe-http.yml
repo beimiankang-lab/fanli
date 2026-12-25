@@ -1,0 +1,45 @@
+name: Probe Node HTTP
+
+on:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Probe
+        run: |
+          node - <<'NODE'
+          const https = require('https');
+          function viaGet(label, extra) {
+            return new Promise((resolve) => {
+              const started = Date.now();
+              const req = https.get('https://api.bgm.tv/calendar', Object.assign({ headers: { 'User-Agent': 'fanli/0.1.0 (https://github.com/beimiankang-lab/fanli)', Accept: 'application/json' } }, extra), (res) => {
+                let len = 0;
+                res.on('data', (c) => { len += c.length; });
+                res.on('end', () => { console.log(label, res.statusCode, len, Date.now() - started + 'ms'); resolve(); });
+              });
+              req.setTimeout(12000, () => { console.log(label, 'TIMEOUT', Date.now() - started + 'ms'); req.destroy(); resolve(); });
+              req.on('error', (e) => { console.log(label, 'ERROR', e.code, e.message, Date.now() - started + 'ms'); resolve(); });
+            });
+          }
+          (async () => {
+            await viaGet('get-default', {});
+            await viaGet('get-family4', { family: 4 });
+            const started = Date.now();
+            try {
+              const res = await fetch('https://api.bgm.tv/calendar', { headers: { 'User-Agent': 'fanli/0.1.0 (https://github.com/beimiankang-lab/fanli)', Accept: 'application/json' } });
+              const text = await res.text();
+              console.log('fetch-default', res.status, text.length, Date.now() - started + 'ms');
+            } catch (e) { console.log('fetch-default ERROR', e.code, e.message, Date.now() - started + 'ms'); }
+            const started2 = Date.now();
+            try {
+              const res = await fetch('https://api.bgm.tv/calendar', { headers: { 'User-Agent': 'fanli/0.1.0 (https://github.com/beimiankang-lab/fanli)', Accept: 'application/json', Connection: 'close' } });
+              const text = await res.text();
+              console.log('fetch-close', res.status, text.length, Date.now() - started2 + 'ms');
+            } catch (e) { console.log('fetch-close ERROR', e.code, e.message, Date.now() - started2 + 'ms'); }
+          })();
+          NODE
