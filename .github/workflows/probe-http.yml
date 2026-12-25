@@ -7,6 +7,7 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -43,3 +44,6 @@ jobs:
             } catch (e) { console.log('fetch-close ERROR', e.code, e.message, Date.now() - started2 + 'ms'); }
           })();
           NODE
+      - name: Probe actual repo requestJson
+        run: |
+          node -e "const {defaultRequestJson}=require('./cloudfunctions/syncAiring/bangumi-source'); defaultRequestJson('https://api.bgm.tv/calendar',{headers:{'User-Agent':'fanli/0.1.0 (https://github.com/beimiankang-lab/fanli)',Accept:'application/json'},timeoutMs:10000}).then(p=>console.log('actual-ok',Array.isArray(p),p.length)).catch(e=>console.log('actual-err',e.code,e.message));"
