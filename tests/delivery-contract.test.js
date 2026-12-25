@@ -64,7 +64,9 @@ test('private configuration is ignored and no secret-bearing config files are tr
   for (const term of ['node_modules/', '.env', 'project.private.config.json', '*.pem', '*.key']) {
     assert.ok(gitignore.includes(term), `.gitignore must cover ${term}`);
   }
-  for (const forbidden of ['.env', '.env.local', 'project.private.config.json', 'private.key', 'private.pem']) {
+  // WeChat DevTools creates project.private.config.json after importing the project.
+  // It is covered by .gitignore above and must stay untracked; the other files must not exist at all.
+  for (const forbidden of ['.env', '.env.local', 'private.key', 'private.pem']) {
     assert.equal(fs.existsSync(path.join(ROOT, forbidden)), false, `${forbidden} must not exist in the repository`);
   }
   const readme = read('README.md');

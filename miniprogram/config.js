@@ -9,7 +9,7 @@
  * 不要把 AppSecret、私钥或其它私有配置写进这个文件或仓库。
  */
 module.exports = {
-  cloudEnvId: '',
+  cloudEnvId: 'fanli-d5ggmwg1qc25e66d1',
   brand: {
     name: '番历',
     latinName: 'Fanli',
