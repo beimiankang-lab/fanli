@@ -58,6 +58,7 @@
             <text class="follow-status {{item.isEnded ? 'follow-status-ended' : 'follow-status-airing'}}">{{item.statusLabel}}</text>
           </view>
           <text class="follow-original" wx:if="{{item.originalName}}">{{item.originalName}}</text>
+          <text class="onsite-badge onsite-badge-{{item.onsiteStatus}}" wx:if="{{item.onsiteLabel}}">{{item.onsiteLabel}}</text>
           <text class="follow-next {{item.isEnded ? 'follow-next-ended' : ''}}">{{item.nextEpisodeText}}</text>
           <view class="follow-reminder-row" wx:if="{{!item.isEnded}}">
             <text class="follow-reminder-hint">{{item.remind ? '开播前提醒已开' : '开播提醒'}}</text>
@@ -110,7 +111,8 @@
           </view>
           <text class="quota-detail">已获得 {{quotaGranted}} 次 · 已使用 {{quotaConsumed}} 次</text>
         </view>
-        <text class="quota-note quota-note-empty" wx:if="{{quotaRemaining === 0}}">提醒额度不足，点此续订</text>
+        <text class="quota-note quota-note-empty" wx:if="{{quotaInvalid}}">提醒已失效，点此续订</text>
+        <text class="quota-note quota-note-empty" wx:elif="{{quotaRemaining === 0}}">提醒额度不足，点此续订</text>
         <text class="quota-note" wx:else>每成功发送一条订阅消息才会扣减 1 次；开启一部番的提醒也需你确认授权。</text>
         <button
           class="btn btn-primary quota-renew-btn"
@@ -118,7 +120,7 @@
           bindtap="handleRenew"
           loading="{{renewBusy}}"
           disabled="{{renewBusy}}"
-        >{{renewBusy ? '正在续订…' : (quotaRemaining === 0 ? '续订提醒（额度不足）' : '续订提醒')}}</button>
+        >{{renewBusy ? '正在续订…' : (quotaInvalid ? '续订提醒（提醒已失效）' : (quotaRemaining === 0 ? '续订提醒（额度不足）' : '续订提醒'))}}</button>
         <view class="notice notice-error quota-notice" wx:if="{{renewMessage}}">
           <text class="notice-text">{{renewMessage}}</text>
         </view>

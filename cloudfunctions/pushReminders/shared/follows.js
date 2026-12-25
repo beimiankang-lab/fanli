@@ -2,10 +2,12 @@ const {
   formatBeijingDateTime,
   formatBeijingTime,
   getBeijingDateKey,
+  getWeekStartDateKey,
   normalizeDateKey,
   toValidDate
 } = require('./time');
-const { UNKNOWN_TIME_LABEL, determineAiringStatus } = require('./airing');
+const { UNKNOWN_TIME_LABEL, determineAiringStatus, resolveEpisodeDateKey } = require('./airing');
+const { deriveOnsiteStatus } = require('./onsite-status');
 
 const STATUS_LABELS = {
   airing: '连载中',
@@ -233,6 +235,7 @@ function presentFollowItem(follow, subject, episodes, now) {
   } else if (nextEpisode) {
     nextEpisodeText = nextEpisode.displayText;
   }
+  const onsite = deriveFollowOnsiteStatus(subjectData, episodes, nextEpisode, nowDate);
   return {
     subjectId,
     displayName,
@@ -247,8 +250,42 @@ function presentFollowItem(follow, subject, episodes, now) {
       ? null
       : textOrEmpty(raw.remindUpdatedAt),
     nextEpisode,
-    nextEpisodeText
+    nextEpisodeText,
+    onsiteStatus: onsite.status,
+    onsiteLabel: onsite.label
   };
+}
+
+function deriveFollowOnsiteStatus(subject, episodes, nextEpisode, nowDate) {
+  const upcomingStatus = deriveOnsiteStatus(nextEpisode || {}, nowDate);
+  if (upcomingStatus.status !== 'none') {
+    return upcomingStatus;
+  }
+  if (!subject || !Array.isArray(episodes)) {
+    return upcomingStatus;
+  }
+  const todayKey = getBeijingDateKey(nowDate);
+  const weekStart = getWeekStartDateKey(todayKey);
+  let fallback = upcomingStatus;
+  episodes.forEach((episode) => {
+    if (!episode || typeof episode !== 'object') {
+      return;
+    }
+    const dateKey = resolveEpisodeDateKey(episode, subject, weekStart);
+    if (dateKey !== todayKey) {
+      return;
+    }
+    const status = deriveOnsiteStatus({
+      ...episode,
+      dateKey
+    }, nowDate);
+    if (status.status === 'updated') {
+      fallback = status;
+    } else if (status.status === 'upcoming' && fallback.status === 'none') {
+      fallback = status;
+    }
+  });
+  return fallback;
 }
 
 function compareFollows(a, b) {

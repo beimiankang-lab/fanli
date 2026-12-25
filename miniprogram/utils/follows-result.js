@@ -101,6 +101,9 @@ function sanitizeFollowItem(raw) {
     }
   }
   const displayName = textOrEmpty(raw.displayName) || `未命名番剧 #${subjectId}`;
+  const onsiteStatus = textOrEmpty(raw.onsiteStatus);
+  const onsiteLabel = textOrEmpty(raw.onsiteLabel);
+  const hasOnsite = Boolean(onsiteLabel) && (onsiteStatus === 'upcoming' || onsiteStatus === 'updated');
   return {
     subjectId,
     displayName,
@@ -113,7 +116,8 @@ function sanitizeFollowItem(raw) {
     followedAt: textOrEmpty(raw.followedAt),
     remindUpdatedAt: textOrEmpty(raw.remindUpdatedAt),
     nextEpisode,
-    nextEpisodeText
+    nextEpisodeText,
+    ...(hasOnsite ? { onsiteStatus, onsiteLabel } : {})
   };
 }
 

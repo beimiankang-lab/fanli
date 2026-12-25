@@ -111,13 +111,15 @@ function interpretQuotaResult(result) {
   }
   const granted = nonNegativeInteger(data.granted);
   const consumed = nonNegativeInteger(data.consumed);
+  const invalid = data.invalid === true;
   return {
     ok: true,
     configured: true,
     templateId,
     granted,
     consumed,
-    remaining: Math.max(0, granted - consumed),
+    remaining: invalid ? 0 : Math.max(0, granted - consumed),
+    ...(invalid ? { invalid: true } : {}),
     message: ''
   };
 }
@@ -142,12 +144,14 @@ function interpretAuthorizationResult(result) {
   const data = result.data;
   const granted = nonNegativeInteger(data.granted);
   const consumed = nonNegativeInteger(data.consumed);
+  const invalid = data.invalid === true;
   return {
     ok: true,
     accepted: data.accepted === true,
     granted,
     consumed,
-    remaining: Math.max(0, granted - consumed),
+    remaining: invalid ? 0 : Math.max(0, granted - consumed),
+    ...(invalid ? { invalid: true } : {}),
     message: ''
   };
 }

@@ -473,7 +473,8 @@ function createApiHandler(options) {
       templateId: configuredId,
       granted: quota.granted,
       consumed: quota.consumed,
-      remaining: quota.remaining
+      remaining: quota.remaining,
+      ...(quota.invalid === true ? { invalid: true } : {})
     });
   }
 
@@ -514,7 +515,8 @@ function createApiHandler(options) {
       templateId: configuredId,
       granted: result.quota.granted,
       consumed: result.quota.consumed,
-      remaining: result.quota.remaining
+      remaining: result.quota.remaining,
+      ...(result.quota.invalid === true ? { invalid: true } : {})
     });
   }
 

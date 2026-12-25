@@ -135,6 +135,10 @@
   line-height: 1.45;
 }
 
+.airing-onsite {
+  margin-top: 4rpx;
+}
+
 .airing-time {
   flex-shrink: 0;
   display: flex;

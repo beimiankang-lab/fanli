@@ -9,15 +9,17 @@ function read(relativePath) {
   return fs.readFileSync(path.join(ROOT, relativePath), 'utf8');
 }
 
-test('shared airing, time, precision, search, detail, follows and reminder modules are identical in the source and deployed copies', () => {
-  for (const fileName of ['time.js', 'airing.js']) {
-    const source = read(`shared/${fileName}`);
-    assert.equal(read(`cloudfunctions/api/shared/${fileName}`), source, `api/shared/${fileName} is stale`);
-    assert.equal(read(`cloudfunctions/syncAiring/shared/${fileName}`), source, `syncAiring/shared/${fileName} is stale`);
+test('shared airing, time, precision, onsite, search, detail, follows and reminder modules are identical in the source and deployed copies', () => {
+  for (const functionName of ['api', 'syncAiring', 'pushReminders']) {
+    for (const fileName of ['time.js', 'airing.js', 'onsite-status.js']) {
+      const source = read(`shared/${fileName}`);
+      assert.equal(read(`cloudfunctions/${functionName}/shared/${fileName}`), source, `${functionName}/shared/${fileName} is stale`);
+    }
   }
   assert.equal(read('cloudfunctions/api/shared/search.js'), read('shared/search.js'), 'api/shared/search.js is stale');
   assert.equal(read('cloudfunctions/api/shared/detail.js'), read('shared/detail.js'), 'api/shared/detail.js is stale');
   assert.equal(read('cloudfunctions/api/shared/follows.js'), read('shared/follows.js'), 'api/shared/follows.js is stale');
+  assert.equal(read('cloudfunctions/pushReminders/shared/follows.js'), read('shared/follows.js'), 'pushReminders/shared/follows.js is stale');
   assert.equal(read('cloudfunctions/api/shared/reminders.js'), read('shared/reminders.js'), 'api/shared/reminders.js is stale');
   assert.equal(
     read('cloudfunctions/syncAiring/shared/precision.js'),

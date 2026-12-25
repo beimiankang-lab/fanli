@@ -115,6 +115,7 @@
           <view class="airing-copy">
             <text class="airing-name">{{item.subjectName}}</text>
             <text class="airing-episode">{{item.episodeLabel}}</text>
+            <text class="airing-onsite onsite-badge onsite-badge-{{item.onsiteStatus}}" wx:if="{{item.onsiteLabel}}">{{item.onsiteLabel}}</text>
           </view>
           <view class="airing-time {{item.isTimeUnknown ? 'airing-time-unknown' : ''}}">
             <text class="airing-time-value">{{item.timeText}}</text>

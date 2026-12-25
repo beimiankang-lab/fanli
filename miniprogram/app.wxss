@@ -294,6 +294,27 @@ button::after {
   width: 36%;
 }
 
+.onsite-badge {
+  display: inline-block;
+  align-self: flex-start;
+  padding: 2rpx 14rpx;
+  border-radius: 999rpx;
+  font-size: 21rpx;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.onsite-badge-upcoming {
+  color: var(--color-text);
+  background-color: var(--color-accent-soft);
+}
+
+.onsite-badge-updated {
+  color: var(--color-success-text);
+  background-color: var(--color-success-bg);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .btn {
     transition: none;

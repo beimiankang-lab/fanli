@@ -77,6 +77,7 @@ Page({
       quotaGranted: 0,
       quotaConsumed: 0,
       quotaRemaining: 0,
+      quotaInvalid: false,
       quotaMessage: '',
       renewBusy: false,
       renewMessage: ''
@@ -149,12 +150,17 @@ Page({
     this._quotaRequestId = requestId;
     this.setData({
       quotaStatus: 'loading',
+      quotaInvalid: false,
       quotaMessage: '',
       renewBusy: false,
       renewMessage: ''
     });
     if (!wx.cloud) {
-      this.setData({ quotaStatus: 'error', quotaMessage: '当前微信版本不支持云开发，请升级微信或开发者工具。' });
+      this.setData({
+        quotaStatus: 'error',
+        quotaInvalid: false,
+        quotaMessage: '当前微信版本不支持云开发，请升级微信或开发者工具。'
+      });
       return;
     }
     const templateId = getConfiguredTemplateId(config.subscribeTemplate);
@@ -171,7 +177,12 @@ Page({
       }
       const outcome = interpretQuotaResult(res && res.result);
       if (!outcome.ok) {
-        this.setData({ quotaStatus: 'error', quotaConfigured: false, quotaMessage: outcome.message });
+        this.setData({
+          quotaStatus: 'error',
+          quotaConfigured: false,
+          quotaInvalid: false,
+          quotaMessage: outcome.message
+        });
         return;
       }
       this.setData({
@@ -181,6 +192,7 @@ Page({
         quotaGranted: outcome.granted,
         quotaConsumed: outcome.consumed,
         quotaRemaining: outcome.remaining,
+        quotaInvalid: outcome.invalid === true,
         quotaMessage: outcome.configured ? '' : outcome.message
       });
     }).catch((error) => {
@@ -188,7 +200,12 @@ Page({
         return;
       }
       console.error('[mine] 读取提醒额度失败', error);
-      this.setData({ quotaStatus: 'error', quotaConfigured: false, quotaMessage: CLOUD_QUOTA_ERROR_MESSAGE });
+      this.setData({
+        quotaStatus: 'error',
+        quotaConfigured: false,
+        quotaInvalid: false,
+        quotaMessage: CLOUD_QUOTA_ERROR_MESSAGE
+      });
     });
   },
 
@@ -291,6 +308,7 @@ Page({
           quotaGranted: recorded.granted,
           quotaConsumed: recorded.consumed,
           quotaRemaining: recorded.remaining,
+          quotaInvalid: recorded.invalid === true,
           quotaMessage: ''
         });
         return callSetReminder(subjectId, true).then((reminderResponse) => {
@@ -366,6 +384,7 @@ Page({
           quotaGranted: outcome.granted,
           quotaConsumed: outcome.consumed,
           quotaRemaining: outcome.remaining,
+          quotaInvalid: outcome.invalid === true,
           quotaMessage: ''
         });
       });

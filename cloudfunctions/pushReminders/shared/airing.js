@@ -9,6 +9,7 @@ const {
   normalizeDateKey,
   toValidDate
 } = require('./time');
+const { deriveOnsiteStatus } = require('./onsite-status');
 
 const SUPPORTED_PLATFORMS = ['TV', 'WEB'];
 const WEEKDAY_LABELS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
@@ -404,11 +405,13 @@ function resolveEpisodeDateKey(episode, subject, weekStart) {
   return getDateKeyForWeekdayInWeek(monday, weekdayId);
 }
 
-function buildAiringItem(episode, subject, dateKey) {
+function buildAiringItem(episode, subject, dateKey, nowDate) {
   const exactDate = getExactAirDate(episode);
   const numberValue = finiteNumber(episode.number);
   const episodeNumber = numberValue !== null ? Math.trunc(numberValue) : null;
   const subjectId = String(episode.subjectId);
+  const airTimeUtc = exactDate ? exactDate.toISOString() : null;
+  const onsite = deriveOnsiteStatus({ airTimeUtc, dateKey }, nowDate);
   return {
     id: String(episode.id),
     subjectId,
@@ -420,7 +423,9 @@ function buildAiringItem(episode, subject, dateKey) {
     timeText: exactDate ? formatBeijingTime(exactDate) : UNKNOWN_TIME_LABEL,
     isTimeUnknown: !exactDate,
     dateKey,
-    airTimeUtc: exactDate ? exactDate.toISOString() : null
+    airTimeUtc,
+    onsiteStatus: onsite.status,
+    onsiteLabel: onsite.label
   };
 }
 
@@ -466,7 +471,7 @@ function buildTodayView(input) {
     if (dateKey !== todayKey) {
       return;
     }
-    items.push(buildAiringItem(episode, subject, dateKey));
+    items.push(buildAiringItem(episode, subject, dateKey, nowDate));
   });
 
   items.sort(compareAiringItems);
@@ -562,7 +567,7 @@ function buildWeekView(input) {
     if (!day) {
       return;
     }
-    day.items.push(buildAiringItem(episode, subject, dateKey));
+    day.items.push(buildAiringItem(episode, subject, dateKey, nowDate));
   });
 
   let totalCount = 0;

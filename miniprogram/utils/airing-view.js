@@ -13,6 +13,9 @@ function normalizeAiringItem(item) {
     return null;
   }
   const isTimeUnknown = item.isTimeUnknown === true || !textOrEmpty(item.timeText);
+  const onsiteStatus = textOrEmpty(item.onsiteStatus);
+  const onsiteLabel = textOrEmpty(item.onsiteLabel);
+  const hasOnsite = Boolean(onsiteLabel) && (onsiteStatus === 'upcoming' || onsiteStatus === 'updated');
   return {
     id,
     subjectId: item.subjectId !== undefined && item.subjectId !== null ? String(item.subjectId) : '',
@@ -20,7 +23,8 @@ function normalizeAiringItem(item) {
     coverUrl: textOrEmpty(item.coverUrl),
     episodeLabel: textOrEmpty(item.episodeLabel) || '单集',
     timeText: isTimeUnknown ? '具体时刻未定' : textOrEmpty(item.timeText),
-    isTimeUnknown
+    isTimeUnknown,
+    ...(hasOnsite ? { onsiteStatus, onsiteLabel } : {})
   };
 }
 

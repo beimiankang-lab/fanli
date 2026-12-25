@@ -4,7 +4,7 @@
 
 「番历」是一个原生微信小程序（微信云开发）：自动同步日本连载番的放送日历，按北京时间展示今天与本周的安排；可以搜索、收藏番剧，按番独立开关更新提醒，并在详情页查看制作公司、导演、Staff、角色与 CV 等完整资料。
 
-**当前状态：产品规格已定稿（`spec-v1`）；正在按 ticket 落地代码。前九张切片（#2 品牌化小程序外壳与云端握手；#3 放送同步与「今日」；#4 周日历；#5 精确开播时刻；#6 搜索番剧；#7 番剧详情；#8 收藏与我的追番；#9 逐部提醒开关与额度账本；#10 每 5 分钟推送）已实现并通过本地测试；站内保底标记（#11）与最终交付（#12）仍待实现；真实微信云环境部署与真机验收仍待 AppID、云环境与订阅模板就绪。其余能力见 [Issue #2–#12](https://github.com/beimiankang-lab/fanli/issues)。**
+**当前状态：产品规格已定稿（`spec-v1`）；正在按 ticket 落地代码。前十张切片（#2 品牌化小程序外壳与云端握手；#3 放送同步与「今日」；#4 周日历；#5 精确开播时刻；#6 搜索番剧；#7 番剧详情；#8 收藏与我的追番；#9 逐部提醒开关与额度账本；#10 每 5 分钟推送；#11 站内保底标记与失效续订提示）已实现并通过本地测试；最终交付（#12）仍待实现；真实微信云环境部署与真机验收仍待 AppID、云环境与订阅模板就绪。其余能力见 [Issue #2–#12](https://github.com/beimiankang-lab/fanli/issues)。**
 
 ## 文档
 
@@ -101,7 +101,15 @@
 - 模板配置缺失（模板 ID 或三个字段关键词未填/重复）时，任务在读取提醒与调用发送器之前返回 `TEMPLATE_NOT_CONFIGURED` 并写可读日志。消息对象当前不传可选的 `miniprogramState` / `lang`，使用微信默认值；`config.json` 的权限、定时触发器与 `package.json` 的 `wx-server-sdk` 版本由契约测试检查。`shared/push-plan.js`、`shared/template-config.js` 是纯逻辑单一来源，按各云函数独立部署规则复制到对应 `shared/` 副本。
 - 本地测试覆盖：30 分钟提前量与 15 分钟分桶、跨北京时间午夜/UTC 日、纯日期 09:00 与精确同窗合并、过滤与发送前重过滤、成功才扣额度与窗口去重、43101 失效与续订恢复、47003 终态不重试、瞬态错误窗口内重试、模板缺失、按 openid 拆分与消息字段/20 字符截断，以及定时器、权限、共享副本与「只由 `pushReminders` 发送」的契约。
 
-站内「即将开播 / 已更新」标记由后续 ticket（#11）实现；最终交付与全链路回归由 #12 收尾；「日历」页首版不做月历。
+## 站内保底标记（#11）
+
+- 今日页、周日历与「我的追番」中的放送条目会显示「即将开播」或「已更新」站内标记；标记由 `shared/onsite-status.js` 使用同一套触发时刻与开播时刻按北京时间推导，与是否授权、额度是否用尽、推送是否成功无关。即使账本失效或额度为 0，标记仍然可见。
+- 有精确时刻的单集：在触发时刻 `T = 开播时刻 - 30 分钟` 起显示「即将开播」，到达开播时刻后显示「已更新」。只有日期的单集不猜测具体时刻：北京时间当天 09:00 前不显示标记，09:00 起显示「已更新」。无效的时钟或放送数据降级为无标记。
+- 我的追番按下一集推导：下一集尚未开播时按上面的规则显示；即使下一集已开播，只要今天还有该番的放送单集，开播后当天仍会显示「已更新」，到次日清除。已完结番不显示标记。
+- 账本被 `pushReminders` 的 `43101` 等终态无授权错误标记为失效后，`api` 的 `getQuota` 返回 `invalid: true` 并把剩余额度按 0 展示；授权/续订被接受后，按新的成功授权重新计算额度并清除失效状态。详情页与我的追番的开关仍可操作，但额度区会明确显示「提醒已失效，点此续订」；额度为 0 且未失效时显示「提醒额度不足，点此续订」。点续订只走既有的一次性订阅授权流程，拒绝不会清除失效状态、不会发错提示，也不会要求再次弹窗。
+- 相关纯逻辑在 `shared/onsite-status.js`，已按部署规则复制到 `cloudfunctions/api/shared/`、`cloudfunctions/syncAiring/shared/` 与 `cloudfunctions/pushReminders/shared/`；`shared/airing.js` 与 `shared/follows.js` 共用它。本地测试覆盖精确时刻与纯日期边界、跨 UTC 日、我的追番开播后当天保留、账本失效与续订、页面标记与两种续订提示，以及共享副本一致性。
+
+最终交付与全链路回归由 #12 收尾；「日历」页首版不做月历。
 
 ## 本地测试
 
@@ -111,7 +119,7 @@
 npm test
 ```
 
-当前共有 169 个本地测试。测试只验证注入假仓储/假时钟/假数据源的处理器、纯逻辑、配置与契约，不会调用真实微信接口或第三方番剧 API，也不需要云环境。真实 Bangumi 接口的手工冒烟不作为测试依赖。
+当前共有 185 个本地测试。测试只验证注入假仓储/假时钟/假数据源的处理器、纯逻辑、配置与契约，不会调用真实微信接口或第三方番剧 API，也不需要云环境。真实 Bangumi 接口的手工冒烟不作为测试依赖。
 
 ## 导入微信开发者工具与首次同步
 
@@ -133,7 +141,7 @@ npm test
 9. 用模拟器打开「日历」页：应显示本周周一至周日与今天高亮；切换上一周/下一周、点选某天后，列表与日期标题应同步更新。没有放送数据的周或日期显示空状态，而不是报错。
 10. 对已同步的当前周条目点击任意一行（或从搜索页点击结果）进入详情：首次打开后应看到完整资料、单集和来源提示；再次进入优先读缓存，点「刷新资料」会传入 `refresh: true` 并重新抓取。到一个没有详情缓存的条目（例如未同步的搜索条目）首次打开时，`getDetail` 应按需抓取后再显示。
 11. 在详情页点「收藏这部番」，回到「我的」页应看到「我的追番」及下一集信息；已完结番标为「已完结」且不显示下一集。打开「今日」或「日历」的「只看我追的」，列表只保留收藏番；取消收藏后，该番会从列表和筛选结果中消失。换一个微信用户（或清除本地登录态）应看不到上一位用户的收藏。
-12. 在详情页或「我的追番」中把某部连载番的提醒开关从关拨到开，应只弹一次订阅授权；接受后开关打开，「我的」页额度摘要的获得次数 +1、预计剩余次数随之增加；拒绝后开关保持关闭。点「续订提醒」再次授权也应只加 1 次。满足提醒条件、有额度且到达触发窗口时，由 `pushReminders` 推送（见步骤 13）；不满足时不会发送。
+12. 在详情页或「我的追番」中把某部连载番的提醒开关从关拨到开，应只弹一次订阅授权；接受后开关打开，「我的」页额度摘要的获得次数 +1、预计剩余次数随之增加；拒绝后开关保持关闭。点「续订提醒」再次授权也应只加 1 次。满足提醒条件、有额度且到达触发窗口时，由 `pushReminders` 推送（见步骤 13）；不满足时不会发送。今日页、周日历与「我的追番」的条目会按同一套触发时刻显示「即将开播 / 已更新」站内标记，它不依赖授权或推送成功；额度为 0 或模板失效时，「我的」页额度区分别显示「提醒额度不足，点此续订」或「提醒已失效，点此续订」。
 13. 右键 `cloudfunctions/pushReminders`，选择「上传并部署：云端安装依赖」；同时上传 `cloudfunctions/pushReminders/config.json` 中的定时触发器与权限（cron `0 */5 * * * * *`，即每 5 分钟；`subscribeMessage.send`）。模板与字段映射填好后，可在云开发控制台用测试事件 `{}` 手动触发一次，返回的 `summary` 含有 `plans`、`sent`、`failed`、`retryableFailed` 与 `skipped`；在数据库 `pushLogs` 中查看每次尝试。真实收到订阅消息需要真机、真实模板、用户已授权且仍有额度，本地测试不调用微信接口。
 
 ### 订阅提醒模板配置
@@ -152,12 +160,12 @@ cloudfunctions/api/   api 云函数；handler.js 是可本地测试的纯处理�
 cloudfunctions/syncAiring/  Bangumi 同步与 AniList 精确时刻补全云函数：handler.js、bangumi-source.js、anilist-source.js、config.json 定时触发器
 cloudfunctions/pushReminders/  每 5 分钟推送云函数：handler.js 可测试处理器、index.js 薄入口、config.json 定时器与权限、package.json
 miniprogram/styles/   今日与周历共用的放送列表样式 airing-list.wxss
-shared/               纯逻辑单一来源：time.js（UTC+8 与周起算）、airing.js（规范化、今日与周历视图）、precision.js（AniList 匹配与精确时刻回填）、search.js（搜索摘要与缓存）、detail.js（详情规范化、合并与展示视图）、follows.js（收藏记录、下一集推导、我的追番与筛选）、reminders.js（订阅额度账本）、push-plan.js（推送候选、窗口与消息组装）、template-config.js（模板配置占位）
+shared/               纯逻辑单一来源：time.js（UTC+8 与周起算）、airing.js（规范化、今日与周历视图）、precision.js（AniList 匹配与精确时刻回填）、onsite-status.js（站内「即将开播 / 已更新」标记与触发时刻）、search.js（搜索摘要与缓存）、detail.js（详情规范化、合并与展示视图）、follows.js（收藏记录、下一集推导、我的追番与筛选）、reminders.js（订阅额度账本）、push-plan.js（推送候选、窗口与消息组装）、template-config.js（模板配置占位）
 tests/                node:test 本地测试
 docs/spec.md          产品规格（唯一事实来源）
 ```
 
-`shared/` 下的 `time.js`、`airing.js` 会复制到 `cloudfunctions/api/shared/` 和 `cloudfunctions/syncAiring/shared/`；`precision.js` 只复制到 `cloudfunctions/syncAiring/shared/`；`search.js`、`detail.js`、`follows.js`、`reminders.js`、`template-config.js` 复制到 `cloudfunctions/api/shared/`；`cloudfunctions/pushReminders/shared/` 需要 `time.js`、`airing.js`、`follows.js`、`reminders.js`、`push-plan.js` 与 `template-config.js`。各云函数独立部署，修改后请同步对应副本；契约测试会拦截不一致。
+`shared/` 下的 `time.js`、`airing.js`、`onsite-status.js` 会复制到 `cloudfunctions/api/shared/`、`cloudfunctions/syncAiring/shared/` 与 `cloudfunctions/pushReminders/shared/`；`precision.js` 只复制到 `cloudfunctions/syncAiring/shared/`；`search.js`、`detail.js` 复制到 `cloudfunctions/api/shared/`；`follows.js`、`reminders.js`、`template-config.js` 复制到 `cloudfunctions/api/shared/` 与 `cloudfunctions/pushReminders/shared/`；`push-plan.js` 只复制到 `cloudfunctions/pushReminders/shared/`。各云函数独立部署，修改后请同步对应副本；契约测试会拦截不一致。
 
 ## 开始之前需要准备
 
