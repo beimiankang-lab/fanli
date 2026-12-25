@@ -95,7 +95,15 @@
       <text class="notice-text">{{syncNotice}}</text>
     </view>
 
-    <view class="airing-row {{index === items.length - 1 ? 'airing-row-last' : ''}}" wx:for="{{items}}" wx:key="id">
+    <view
+      class="airing-row {{index === items.length - 1 ? 'airing-row-last' : ''}}"
+      wx:for="{{items}}"
+      wx:key="id"
+      data-subject-id="{{item.subjectId}}"
+      bindtap="goDetail"
+      hover-class="airing-row-pressed"
+      aria-label="查看{{item.subjectName}}的详情"
+    >
       <image wx:if="{{item.coverUrl}}" class="airing-cover" src="{{item.coverUrl}}" mode="aspectFill" lazy-load="true" aria-label="{{item.subjectName}} 封面"></image>
       <view wx:else class="airing-cover airing-cover-fallback">
         <text class="cover-fallback-glyph">番</text>

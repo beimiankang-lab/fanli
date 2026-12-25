@@ -1,0 +1,215 @@
+<view class="page detail-page">
+  <view class="card detail-state" wx:if="{{status === 'loading'}}">
+    <view class="detail-loading-head">
+      <view class="skeleton-block detail-skeleton-cover"></view>
+      <view class="detail-loading-copy">
+        <view class="skeleton-block skeleton-line skeleton-line-long"></view>
+        <view class="skeleton-block skeleton-line skeleton-line-mid"></view>
+        <view class="skeleton-block skeleton-line skeleton-line-short"></view>
+      </view>
+    </view>
+    <text class="section-title">正在翻开这部番的资料…</text>
+    <text class="body-copy placeholder-copy">从 Bangumi 读取简介、主创、角色与单集信息。</text>
+  </view>
+
+  <view class="card detail-state" wx:elif="{{status === 'notFound'}}">
+    <text class="section-title">没有找到这部番剧</text>
+    <text class="body-copy placeholder-copy">{{errorMessage || '链接可能已失效，或这部番不在资料库中。'}}</text>
+    <button class="btn btn-secondary detail-state-btn" hover-class="is-pressed" bindtap="goBack">返回上一页</button>
+  </view>
+
+  <view class="card detail-state" wx:elif="{{status === 'error'}}">
+    <text class="section-title">详情暂时没取到</text>
+    <text class="body-copy placeholder-copy">{{errorMessage}}</text>
+    <button class="btn btn-primary detail-state-btn" hover-class="is-pressed" bindtap="retryLoad">重新加载</button>
+  </view>
+
+  <block wx:elif="{{status === 'ready'}}">
+    <view class="notice detail-notice" wx:if="{{noticeMessage}}">
+      <text class="notice-text">{{noticeMessage}}</text>
+    </view>
+
+    <view class="card detail-hero">
+      <view class="detail-cover-wrap">
+        <image
+          wx:if="{{subject.coverUrl}}"
+          class="detail-cover"
+          src="{{subject.coverUrl}}"
+          mode="aspectFill"
+          aria-label="{{subject.displayName}} 封面"
+        ></image>
+        <view wx:else class="detail-cover detail-cover-fallback">
+          <text class="detail-cover-glyph">番</text>
+        </view>
+      </view>
+      <view class="detail-heading">
+        <text class="detail-title">{{subject.displayName}}</text>
+        <text class="detail-original" wx:if="{{subject.originalName}}">{{subject.originalName}}</text>
+        <view class="detail-badges">
+          <text class="detail-badge detail-badge-status">{{subject.statusLabel}}</text>
+          <text class="detail-badge detail-badge-score" wx:if="{{subject.rating.hasRating}}">{{subject.rating.scoreText}}</text>
+        </view>
+        <text class="detail-meta">{{subject.firstAirDateLabel}} · {{subject.totalEpisodesLabel}}</text>
+        <text class="detail-meta detail-meta-rank" wx:if="{{subject.rating.rankText}}">{{subject.rating.rankText}}</text>
+      </view>
+    </view>
+
+    <view class="card detail-card" wx:if="{{subject.summary}}">
+      <text class="section-title">简介</text>
+      <text class="detail-copy">{{summaryText}}</text>
+      <button
+        class="detail-toggle"
+        wx:if="{{summaryCollapsible}}"
+        hover-class="is-pressed"
+        bindtap="toggleSummary"
+      >{{summaryExpanded ? '收起简介' : '展开简介'}}</button>
+    </view>
+
+    <view class="card detail-card" wx:if="{{subject.production.length}}">
+      <text class="section-title">制作与主创</text>
+      <view class="detail-kv" wx:for="{{subject.production}}" wx:key="label">
+        <text class="detail-kv-key">{{item.label}}</text>
+        <text class="detail-kv-value">{{item.value}}</text>
+      </view>
+    </view>
+
+    <view class="card detail-card" wx:if="{{subject.rating.hasRating || subject.tags.length}}">
+      <text class="section-title">评分与标签</text>
+      <view class="detail-score-row" wx:if="{{subject.rating.hasRating}}">
+        <text class="detail-score">{{subject.rating.scoreText}}</text>
+        <text class="detail-score-rank" wx:if="{{subject.rating.rankText}}">{{subject.rating.rankText}}</text>
+      </view>
+      <view class="detail-tags" wx:if="{{subject.tags.length}}">
+        <text class="detail-tag" wx:for="{{subject.tags}}" wx:key="name">#{{item.name}}</text>
+      </view>
+    </view>
+
+    <view class="card detail-card" wx:if="{{subject.staff.length}}">
+      <view class="detail-card-head">
+        <text class="section-title">主要 Staff</text>
+        <text class="detail-count">共 {{subject.staff.length}} 位</text>
+      </view>
+      <view class="credit-row" wx:for="{{visibleStaff}}" wx:key="id">
+        <text class="credit-relation">{{item.relation || 'Staff'}}</text>
+        <text class="credit-name">{{item.name}}</text>
+      </view>
+      <button
+        class="detail-toggle"
+        wx:if="{{staffCollapsible}}"
+        hover-class="is-pressed"
+        bindtap="toggleStaff"
+      >{{staffToggleText}}</button>
+    </view>
+
+    <view class="card detail-card" wx:if="{{subject.characters.length}}">
+      <view class="detail-card-head">
+        <text class="section-title">角色与声优</text>
+        <text class="detail-count">共 {{subject.characters.length}} 位</text>
+      </view>
+      <view class="character-row" wx:for="{{visibleCharacters}}" wx:key="id">
+        <image
+          wx:if="{{item.imageUrl}}"
+          class="character-avatar"
+          src="{{item.imageUrl}}"
+          mode="aspectFill"
+          lazy-load="true"
+          aria-label="{{item.name}} 头像"
+        ></image>
+        <view wx:else class="character-avatar character-avatar-fallback">
+          <text class="character-avatar-glyph">角</text>
+        </view>
+        <view class="character-copy">
+          <view class="character-name-line">
+            <text class="character-name">{{item.name}}</text>
+            <text class="character-relation" wx:if="{{item.relation}}">{{item.relation}}</text>
+          </view>
+          <text class="character-actor">CV：{{item.actorText}}</text>
+        </view>
+      </view>
+      <button
+        class="detail-toggle"
+        wx:if="{{charactersCollapsible}}"
+        hover-class="is-pressed"
+        bindtap="toggleCharacters"
+      >{{charactersToggleText}}</button>
+    </view>
+
+    <view class="card detail-card">
+      <view class="detail-card-head">
+        <text class="section-title">单集列表</text>
+        <text class="detail-count">共 {{episodes.length}} 集</text>
+      </view>
+      <view class="detail-empty-copy" wx:if="{{episodes.length === 0}}">
+        <text class="body-copy">暂时没有单集信息。</text>
+      </view>
+      <block wx:else>
+        <view class="episode-row" wx:for="{{visibleEpisodes}}" wx:key="id">
+          <text class="episode-number">{{item.numberLabel}}</text>
+          <view class="episode-copy">
+            <text class="episode-title">{{item.title}}</text>
+            <view class="episode-date-line">
+              <text class="episode-date">{{item.dateText}}</text>
+              <text class="episode-date-note" wx:if="{{item.hasExactTime}}"> · {{item.timeText}}</text>
+              <text class="episode-date-note episode-unknown" wx:elif="{{item.airDate}}"> · {{item.timeText}}</text>
+            </view>
+          </view>
+        </view>
+        <button
+          class="detail-toggle"
+          wx:if="{{episodesCollapsible}}"
+          hover-class="is-pressed"
+          bindtap="toggleEpisodes"
+        >{{episodesToggleText}}</button>
+      </block>
+    </view>
+
+    <view class="card detail-card" wx:if="{{subject.related.length}}">
+      <text class="section-title">系列与关联</text>
+      <view class="related-row" wx:for="{{subject.related}}" wx:key="id">
+        <image
+          wx:if="{{item.coverUrl}}"
+          class="related-cover"
+          src="{{item.coverUrl}}"
+          mode="aspectFill"
+          lazy-load="true"
+          aria-label="{{item.displayName}} 封面"
+        ></image>
+        <view wx:else class="related-cover related-cover-fallback">
+          <text class="related-cover-glyph">番</text>
+        </view>
+        <view class="related-copy">
+          <text class="related-name">{{item.displayName}}</text>
+          <text class="related-meta" wx:if="{{item.metaText}}">{{item.metaText}}</text>
+        </view>
+      </view>
+    </view>
+
+    <view class="card detail-card" wx:if="{{subject.infobox.length}}">
+      <text class="section-title">条目信息</text>
+      <view class="detail-kv" wx:for="{{visibleInfobox}}" wx:key="key">
+        <text class="detail-kv-key">{{item.key}}</text>
+        <text class="detail-kv-value">{{item.value}}</text>
+      </view>
+      <button
+        class="detail-toggle"
+        wx:if="{{infoboxCollapsible}}"
+        hover-class="is-pressed"
+        bindtap="toggleInfobox"
+      >{{infoboxToggleText}}</button>
+    </view>
+
+    <view class="detail-source">
+      <text class="detail-source-main">数据来源：{{subject.sourceLabel}}</text>
+      <text class="detail-source-note">{{subject.lagNotice}}</text>
+      <text class="detail-source-note" wx:if="{{subject.fetchedAtLabel}}">{{subject.fetchedAtLabel}}{{fromCache ? ' · 本次读取缓存' : ' · 本次已更新缓存'}}</text>
+      <text class="detail-source-note">具体开播时刻、节目变更与放送安排请以官方或播出平台信息为准。</text>
+    </view>
+
+    <button
+      class="btn btn-secondary detail-refresh-btn {{refreshing ? 'btn-disabled' : ''}}"
+      hover-class="is-pressed"
+      disabled="{{refreshing}}"
+      bindtap="handleRefresh"
+    >{{refreshing ? '正在刷新资料…' : '刷新资料'}}</button>
+  </block>
+</view>

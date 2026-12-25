@@ -178,5 +178,16 @@ Page({
 
   goSearch() {
     wx.navigateTo({ url: '/pages/search/index' });
+  },
+
+  goDetail(event) {
+    const dataset = event && event.currentTarget && event.currentTarget.dataset
+      ? event.currentTarget.dataset
+      : {};
+    const subjectId = typeof dataset.subjectId === 'string' ? dataset.subjectId : '';
+    if (!subjectId) {
+      return;
+    }
+    wx.navigateTo({ url: `/pages/detail/index?id=${encodeURIComponent(subjectId)}` });
   }
 });

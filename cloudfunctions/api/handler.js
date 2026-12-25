@@ -6,6 +6,12 @@ const {
 } = require('./shared/time');
 const { buildTodayView, buildWeekView, presentSyncStatus } = require('./shared/airing');
 const { buildSearchResponse, SEARCH_RESULT_LIMIT } = require('./shared/search');
+const {
+  buildDetailView,
+  mergeDetailEpisodes,
+  mergeDetailSubject,
+  normalizeDetailBundle
+} = require('./shared/detail');
 
 const SERVICE_NAME = 'api';
 
@@ -26,6 +32,7 @@ function createApiHandler(options) {
   const optionsObject = options || {};
   const repository = optionsObject.repository;
   const searchSource = optionsObject.searchSource;
+  const detailSource = optionsObject.detailSource;
   const now = optionsObject.now || (() => new Date());
   const logger = optionsObject.logger || console;
 
@@ -168,6 +175,84 @@ function createApiHandler(options) {
     });
   }
 
+  function normalizeSubjectId(value) {
+    const text = typeof value === 'number' ? String(value) : typeof value === 'string' ? value.trim() : '';
+    return /^[1-9]\d*$/.test(text) ? text : null;
+  }
+
+  async function getDetail(event) {
+    const repositoryMethods = [
+      'getSubjectById',
+      'listEpisodesBySubjectId',
+      'upsertDetailSubject',
+      'upsertDetailEpisodes'
+    ];
+    if (repositoryMethods.some((method) => typeof repository[method] !== 'function')) {
+      throw new Error('repository does not support getDetail');
+    }
+    const subjectId = normalizeSubjectId(event && event.subjectId);
+    if (!subjectId) {
+      return failure('INVALID_ARGUMENT', 'subjectId 需要是有效的番剧 ID。');
+    }
+    const refresh = Boolean(event && event.refresh === true);
+    const existingSubject = await repository.getSubjectById(subjectId);
+    const existingEpisodes = await repository.listEpisodesBySubjectId(subjectId);
+    const hasDetailCache = Boolean(
+      existingSubject &&
+      typeof existingSubject === 'object' &&
+      typeof existingSubject.detailFetchedAt === 'string' &&
+      existingSubject.detailFetchedAt.trim()
+    );
+    const nowDate = now();
+    if (hasDetailCache && !refresh) {
+      return success(buildDetailView({
+        subject: existingSubject,
+        episodes: existingEpisodes,
+        now: nowDate,
+        fromCache: true
+      }));
+    }
+
+    if (!detailSource || typeof detailSource.fetchSubjectBundle !== 'function') {
+      throw new Error('api handler does not support getDetail');
+    }
+
+    let bundle;
+    try {
+      bundle = await detailSource.fetchSubjectBundle(subjectId);
+    } catch (error) {
+      if (error && error.code === 'BANGUMI_DETAIL_NOT_FOUND') {
+        return failure('DETAIL_NOT_FOUND', '没有找到这部番剧。');
+      }
+      if (logger && typeof logger.error === 'function') {
+        logger.error('[api] 获取番剧详情失败', error);
+      }
+      return failure('DETAIL_UNAVAILABLE', '暂时无法获取番剧详情，请稍后重试。');
+    }
+
+    const fetchedAt = nowDate.toISOString();
+    const normalized = normalizeDetailBundle(bundle, fetchedAt);
+    if (!normalized) {
+      if (logger && typeof logger.error === 'function') {
+        logger.error('[api] 番剧详情数据无法识别');
+      }
+      return failure('DETAIL_UNAVAILABLE', '暂时无法获取番剧详情，请稍后重试。');
+    }
+
+    const mergedSubject = mergeDetailSubject(existingSubject, normalized.subject);
+    const mergedEpisodes = mergeDetailEpisodes(existingEpisodes, normalized.episodes);
+    await repository.upsertDetailSubject(mergedSubject);
+    if (mergedEpisodes.length > 0) {
+      await repository.upsertDetailEpisodes(subjectId, mergedEpisodes);
+    }
+    return success(buildDetailView({
+      subject: mergedSubject,
+      episodes: mergedEpisodes,
+      now: nowDate,
+      fromCache: false
+    }));
+  }
+
   async function handle(event) {
     const action = event && typeof event === 'object' ? event.action : undefined;
 
@@ -183,6 +268,9 @@ function createApiHandler(options) {
       }
       if (action === 'search') {
         return await search(event);
+      }
+      if (action === 'getDetail') {
+        return await getDetail(event);
       }
       return failure('UNKNOWN_ACTION', '不支持的接口操作。');
     } catch (error) {

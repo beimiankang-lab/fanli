@@ -81,6 +81,10 @@
   border-bottom: none;
 }
 
+.airing-row-pressed {
+  opacity: 0.72;
+}
+
 .airing-cover {
   flex-shrink: 0;
   width: 112rpx;

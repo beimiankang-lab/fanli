@@ -3,7 +3,8 @@
     "pages/today/index",
     "pages/calendar/index",
     "pages/mine/index",
-    "pages/search/index"
+    "pages/search/index",
+    "pages/detail/index"
   ],
   "window": {
     "navigationBarTitleText": "番历",

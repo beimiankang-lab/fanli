@@ -10,10 +10,16 @@ function readJson(relativePath) {
   return JSON.parse(fs.readFileSync(path.join(ROOT, relativePath), 'utf8'));
 }
 
-test('app.json declares the three tab pages, the search subpage and light/dark theme variables resolve to assets', () => {
+test('app.json declares the three tab pages, the search and detail subpages and light/dark theme variables resolve to assets', () => {
   const app = readJson('miniprogram/app.json');
   const theme = readJson('miniprogram/theme.json');
-  const expectedPages = ['pages/today/index', 'pages/calendar/index', 'pages/mine/index', 'pages/search/index'];
+  const expectedPages = [
+    'pages/today/index',
+    'pages/calendar/index',
+    'pages/mine/index',
+    'pages/search/index',
+    'pages/detail/index'
+  ];
 
   assert.equal(app.darkmode, true);
   assert.equal(app.themeLocation, 'theme.json');

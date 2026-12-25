@@ -4,7 +4,7 @@
 
 「番历」是一个原生微信小程序（微信云开发）：自动同步日本连载番的放送日历，按北京时间展示今天与本周的安排；可以搜索、收藏番剧，按番独立开关更新提醒，并在详情页查看制作公司、导演、Staff、角色与 CV 等完整资料。
 
-**当前状态：产品规格已定稿（`spec-v1`）；正在按 ticket 落地代码。前五张切片（#2 品牌化小程序外壳与云端握手；#3 放送同步与「今日」；#4 周日历；#5 精确开播时刻；#6 搜索番剧）已实现并通过本地测试；真实微信云环境部署与真机验收仍待 AppID、云环境与订阅模板就绪。其余能力见 [Issue #2–#12](https://github.com/beimiankang-lab/fanli/issues)。**
+**当前状态：产品规格已定稿（`spec-v1`）；正在按 ticket 落地代码。前六张切片（#2 品牌化小程序外壳与云端握手；#3 放送同步与「今日」；#4 周日历；#5 精确开播时刻；#6 搜索番剧；#7 番剧详情）已实现并通过本地测试；真实微信云环境部署与真机验收仍待 AppID、云环境与订阅模板就绪。其余能力见 [Issue #2–#12](https://github.com/beimiankang-lab/fanli/issues)。**
 
 ## 文档
 
@@ -66,9 +66,17 @@
 - 今日与周日历顶部提供搜索入口。搜索页支持输入关键词并提交，展示封面、中文名、原名与首播日期；具备初始、加载、空结果、失败（可重试）状态，缺字段时有可读回退，不把搜索空结果当作错误。
 - `api` 云函数新增 `search` 动作：通过 Bangumi 的 `/v0/search/subjects` 搜索，经云函数代理并限制每页最多 20 条结果；发送 `type: [2]` 与 `nsfw: false` 过滤，并复用 `shared/airing.js` 的日本 TV/WEB 谓词再次过滤，排除国漫、电影、OVA 等非目标条目。小程序端不直接调用第三方 API，也不需要任何第三方凭据。
 - 搜索结果只把安全摘要字段写入/合并进 `subjects` 缓存（不覆盖同步拥有的简介、平台、连载状态、集数、更新时间和精确时刻字段）；重复结果按 Bangumi ID 去重，再次搜索不会产生重复条目。无匹配结果时返回成功空列表且不写缓存。
-- 搜索适配层和处理器测试使用样例与注入的请求函数，不访问真实网络。搜索页只展示结果，不调用详情接口、不跳转详情页（由详情切片接通）。
+- 搜索适配层和处理器测试使用样例与注入的请求函数，不访问真实网络。搜索页只展示结果，点击条目会进入番剧详情页。
 
-详情、收藏、提醒开关与推送、站内标记由后续 ticket 实现；「日历」页首版不做月历、追番筛选和详情入口。
+第 6 张切片（[#7 番剧详情](https://github.com/beimiankang-lab/fanli/issues/7)）：
+
+- 从搜索结果、今日与周日历条目均可点击进入 `pages/detail/index?id=…`。详情页覆盖加载、未找到、失败（可重试）与正常状态，并展示封面、中文名 / 原名、首播日期、话数、连载状态、评价与排名、标签、简介、制作与主创、主要 Staff、角色与声优、带标题和放送日期的单集、系列与关联、折叠的条目信息、数据来源与「可能滞后或缺失」提示；缺字段时有可读回退。
+- `api` 云函数新增 `getDetail` 动作：首次打开或缓存缺失时，由 `cloudfunctions/api/bangumi-detail-source.js` 按需向 Bangumi 拉取条目、Staff（persons）、角色（characters）、关联条目和本篇单集（`type=0` 分页），规范化后随完整资料写入缓存；再次打开优先读缓存。详情页的「刷新资料」传入 `refresh: true` 会重新抓取并更新缓存。
+- 详情缓存写入采用 update-first（保留既有同步字段与精确时刻，不产生重复条目 / 单集；`detailFetchedAt` 记录最近一次完整资料抓取时间），与 `syncAiring` 的快照写入互不覆盖。展示的放送日期与时刻仍按北京时间；无精确时刻时继续标注「具体时刻未定」，不猜测、不伪造。
+- 简介、主要 Staff、角色、单集与条目信息过长时默认只展示预览，可逐组展开 / 收起。单集为空时有明确空态；刷新失败时保留既有内容并显示可恢复提示；不是云环境时给出可读错误，不崩溃。
+- 共享纯逻辑位于 `shared/detail.js`（并以副本部署到 `cloudfunctions/api/shared/detail.js`）；小程序端、适配层与处理器在本地分别用纯函数、样例数据、假数据源、假仓储与假时钟验证，覆盖字段完整 / 缺失 / 畸形、缓存命中 / 强制刷新、保留同步字段与精确时刻、上游 404 / 失败 / 网络异常、仓储失败与页面状态 / 折叠。
+
+收藏、提醒开关与推送、站内标记由后续 ticket 实现；「日历」页首版不做月历和追番筛选。
 
 ## 本地测试
 
@@ -78,39 +86,40 @@
 npm test
 ```
 
-当前共有 98 个本地测试。测试只验证注入假仓储/假时钟/假数据源的处理器、纯逻辑、配置与契约，不会调用真实微信接口或第三方番剧 API，也不需要云环境。真实 Bangumi 接口的手工冒烟不作为测试依赖。
+当前共有 118 个本地测试。测试只验证注入假仓储/假时钟/假数据源的处理器、纯逻辑、配置与契约，不会调用真实微信接口或第三方番剧 API，也不需要云环境。真实 Bangumi 接口的手工冒烟不作为测试依赖。
 
 ## 导入微信开发者工具与首次同步
 
 1. 用微信开发者工具导入仓库根目录（`project.config.json` 指向 `miniprogram/` 与 `cloudfunctions/`）。仓库里的 AppID 是 `touristappid` 占位；要连接真实云开发，请在导入/项目详情中换成自己的小程序 AppID。
 2. 开通微信云开发并记下环境 ID，把它填入 `miniprogram/config.js` 的 `cloudEnvId`；留空时使用工具的默认云环境。`subscribeTemplate` 里的模板 ID 与字段映射也是占位，属于后续提醒 ticket。
 3. 在云开发控制台创建集合 `meta`、`subjects`、`episodes`，权限设为仅云函数可读写（小程序端只通过 `api` 云函数读取）。建议创建索引：
-   - `subjects`：`isAiring` 升序（同步时查找需要退役的旧条目）。
+   - `subjects`：`isAiring` 升序（同步时查找需要退役的旧条目）。详情资料、Staff、角色、关联与 `detailFetchedAt` 等字段直接写入同一 `subjects` 文档，不新增集合或额外索引。
    - `episodes`：`displayDateKey` 升序（「今日」按北京时间日期、「日历」按日期范围读取单集；没有日期的单集以空字符串保存，并由同一索引覆盖读取）。
    - `subjects`、`episodes`：`hasExactTime` 升序（同步开始前读取上次验证过的精确时刻，用于幂等保留已有时间；建议建立该索引）。
    - `meta`：无需额外索引；`subjects`、`episodes` 的 `_id` 使用默认索引。
-4. 在开发者工具中右键 `cloudfunctions/api`，选择「上传并部署：云端安装依赖」。
+4. 在开发者工具中右键 `cloudfunctions/api`，选择「上传并部署：云端安装依赖」。它同时提供握手、`getToday`、`getWeek`、`search` 与 `getDetail`。
 5. 右键 `cloudfunctions/syncAiring`，选择「上传并部署：云端安装依赖」。再上传 `cloudfunctions/syncAiring/config.json` 中的定时触发器（或在云开发控制台为 `syncAiring` 新建定时触发器，cron 为 `0 0 4 * * * *`，按北京时间每日 04:00 触发）。
 6. 在云开发控制台找到 `syncAiring`，用测试事件 `{}` 或 `{"action":"sync"}` 手动触发一次同步。成功时返回 `ok: true` 与 `summary`；也可以传 `{"action":"status"}` 只查状态，或用 `{"action":"sync"}` 手动刷新。
 7. 用模拟器打开「今日」页：应有今日放送列表（当天没有放送时为空态），并显示「数据更新于 …」；如果最近一次同步失败，列表仍会显示上次可用数据并出现错误提示。
 8. 用模拟器打开「我的」页，点击「测试云端连接」：状态应变为「已连接」，并显示最近握手时间（北京时间）。
 9. 用模拟器打开「日历」页：应显示本周周一至周日与今天高亮；切换上一周/下一周、点选某天后，列表与日期标题应同步更新。没有放送数据的周或日期显示空状态，而不是报错。
+10. 对已同步的当前周条目点击任意一行（或从搜索页点击结果）进入详情：首次打开后应看到完整资料、单集和来源提示；再次进入优先读缓存，点「刷新资料」会传入 `refresh: true` 并重新抓取。到一个没有详情缓存的条目（例如未同步的搜索条目）首次打开时，`getDetail` 应按需抓取后再显示。
 
 首次同步失败或尚未同步时，「今日」页会给出可读提示，不会崩溃或展示猜测的放送数据；再次触发 `syncAiring` 即可。如果还没配置云环境：仍可在模拟器中查看三 Tab 与双主题切换；握手与今日读取会给出可读的失败提示，不会崩溃。仓库不包含 AppSecret；不要把它写进代码、Issue 或提交。
 
 ## 目录结构
 
 ```text
-miniprogram/          原生微信小程序：页面、主题、资源、北京日期工具
-cloudfunctions/api/   api 云函数；handler.js 是可本地测试的纯处理器，index.js 是云数据库薄入口
+miniprogram/          原生微信小程序：今日 / 日历 / 我的 / 搜索 / 详情页面、主题、资源、北京日期工具
+cloudfunctions/api/   api 云函数；handler.js 是可本地测试的纯处理器，index.js 是云数据库薄入口，内含 Bangumi 搜索与详情适配层
 cloudfunctions/syncAiring/  Bangumi 同步与 AniList 精确时刻补全云函数：handler.js、bangumi-source.js、anilist-source.js、config.json 定时触发器
 miniprogram/styles/   今日与周历共用的放送列表样式 airing-list.wxss
-shared/               纯逻辑单一来源：time.js（UTC+8 与周起算）、airing.js（规范化、今日与周历视图）、precision.js（AniList 匹配与精确时刻回填）
+shared/               纯逻辑单一来源：time.js（UTC+8 与周起算）、airing.js（规范化、今日与周历视图）、precision.js（AniList 匹配与精确时刻回填）、search.js（搜索摘要与缓存）、detail.js（详情规范化、合并与展示视图）
 tests/                node:test 本地测试
 docs/spec.md          产品规格（唯一事实来源）
 ```
 
-`shared/` 下的 `time.js`、`airing.js` 会复制到 `cloudfunctions/api/shared/` 和 `cloudfunctions/syncAiring/shared/`，`precision.js` 只复制到 `cloudfunctions/syncAiring/shared/`，因为各云函数独立部署。修改后请同步对应副本；契约测试会拦截不一致。
+`shared/` 下的 `time.js`、`airing.js` 会复制到 `cloudfunctions/api/shared/` 和 `cloudfunctions/syncAiring/shared/`，`precision.js` 只复制到 `cloudfunctions/syncAiring/shared/`，`search.js` 与 `detail.js` 只复制到 `cloudfunctions/api/shared/`，因为各云函数独立部署。修改后请同步对应副本；契约测试会拦截不一致。
 
 ## 开始之前需要准备
 

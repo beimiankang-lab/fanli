@@ -16,6 +16,7 @@ test('shared airing, time, precision and search modules are identical in the sou
     assert.equal(read(`cloudfunctions/syncAiring/shared/${fileName}`), source, `syncAiring/shared/${fileName} is stale`);
   }
   assert.equal(read('cloudfunctions/api/shared/search.js'), read('shared/search.js'), 'api/shared/search.js is stale');
+  assert.equal(read('cloudfunctions/api/shared/detail.js'), read('shared/detail.js'), 'api/shared/detail.js is stale');
   assert.equal(
     read('cloudfunctions/syncAiring/shared/precision.js'),
     read('shared/precision.js'),

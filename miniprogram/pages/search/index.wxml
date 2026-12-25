@@ -57,6 +57,8 @@
         wx:for="{{items}}"
         wx:key="id"
         data-subject-id="{{item.id}}"
+        bindtap="goDetail"
+        hover-class="result-row-pressed"
       >
         <view class="result-cover-wrap">
           <image

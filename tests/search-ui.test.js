@@ -123,5 +123,6 @@ test('search page uses cloud proxy only and contains input, distinct states, ret
   assert.match(wxml, /\{\{item\.displayName\}\}/);
   assert.match(wxml, /\{\{item\.originalName\}\}/);
   assert.match(wxml, /\{\{item\.firstAirDateLabel\}\}/);
-  assert.doesNotMatch(wxml, /bindtap="handleOpenSubject"|pages\/detail/);
+  assert.match(wxml, /bindtap="goDetail"/);
+  assert.match(js, /goDetail\(event\)[\s\S]*wx\.navigateTo\(\{ url: `\/pages\/detail\/index\?id=\$\{encodeURIComponent\(subjectId\)\}` \}\)/);
 });

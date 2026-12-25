@@ -30,6 +30,45 @@ async function fetchAllPages(buildQuery) {
   return all;
 }
 
+function isDocumentNotFound(error) {
+  const code = error && (error.errCode !== undefined ? error.errCode : error.code);
+  const message = String(error && error.message ? error.message : '');
+  return (
+    code === 'DATABASE_DOCUMENT_NOT_EXIST' ||
+    /not exist|does not exist|not found|记录不存在|不存在/i.test(message)
+  );
+}
+
+async function upsertSnapshotDocument(collectionName, input) {
+  const fields = Object.assign({}, input);
+  delete fields._id;
+  const document = db.collection(collectionName).doc(String(input.id));
+  let exists = true;
+  try {
+    const result = await document.update({ data: fields });
+    const updated = result && result.stats ? result.stats.updated : undefined;
+    if (updated === 0) {
+      try {
+        await document.get();
+      } catch (error) {
+        if (isDocumentNotFound(error)) {
+          exists = false;
+        } else {
+          throw error;
+        }
+      }
+    }
+  } catch (error) {
+    if (!isDocumentNotFound(error)) {
+      throw error;
+    }
+    exists = false;
+  }
+  if (!exists) {
+    await document.set({ data: fields });
+  }
+}
+
 const repository = {
   async commitAiringSnapshot(snapshot) {
     const includedIds = new Set(snapshot.subjects.map((subject) => String(subject.id)));
@@ -47,12 +86,11 @@ const repository = {
       }
     }));
 
-    await runInChunks(snapshot.subjects, (subject) => db.collection('subjects').doc(String(subject.id)).set({
-      data: subject
-    }));
-    await runInChunks(snapshot.episodes, (episode) => db.collection('episodes').doc(String(episode.id)).set({
-      data: episode
-    }));
+    // Update known documents so detail-owned fields (staff, characters,
+    // related entries, ratings and tags) survive the daily airing refresh.
+    // Only create a full document when it does not exist yet.
+    await runInChunks(snapshot.subjects, (subject) => upsertSnapshotDocument('subjects', subject));
+    await runInChunks(snapshot.episodes, (episode) => upsertSnapshotDocument('episodes', episode));
   },
 
   async saveSyncStatus(status) {

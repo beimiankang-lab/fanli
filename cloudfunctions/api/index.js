@@ -1,6 +1,7 @@
 const cloud = require('wx-server-sdk');
 const { createApiHandler } = require('./handler');
 const { createBangumiSearchSource } = require('./bangumi-search-source');
+const { createBangumiDetailSource } = require('./bangumi-detail-source');
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 
@@ -31,11 +32,11 @@ function isDocumentNotFound(error) {
   );
 }
 
-async function upsertSearchSubject(cacheDocument) {
-  const id = String(cacheDocument.id);
-  const fields = Object.assign({}, cacheDocument);
+async function upsertDocument(collectionName, input) {
+  const id = String(input.id);
+  const fields = Object.assign({}, input);
   delete fields._id;
-  const document = db.collection('subjects').doc(id);
+  const document = db.collection(collectionName).doc(id);
   let exists = true;
   try {
     const result = await document.update({ data: fields });
@@ -64,6 +65,7 @@ async function upsertSearchSubject(cacheDocument) {
 
 const api = createApiHandler({
   searchSource: createBangumiSearchSource(),
+  detailSource: createBangumiDetailSource(),
   repository: {
     async saveHandshake(handshakeAt) {
       await db.collection('meta').doc('handshake').set({
@@ -89,7 +91,34 @@ const api = createApiHandler({
     async upsertSearchSubjects(cacheDocuments) {
       const documents = Array.isArray(cacheDocuments) ? cacheDocuments : [];
       for (let index = 0; index < documents.length; index += 1) {
-        await upsertSearchSubject(documents[index]);
+        await upsertDocument('subjects', documents[index]);
+      }
+    },
+
+    async getSubjectById(subjectId) {
+      try {
+        const result = await db.collection('subjects').doc(String(subjectId)).get();
+        return result && result.data ? result.data : null;
+      } catch (error) {
+        if (isDocumentNotFound(error)) {
+          return null;
+        }
+        throw error;
+      }
+    },
+
+    async listEpisodesBySubjectId(subjectId) {
+      return fetchAllPages(() => db.collection('episodes').where({ subjectId: String(subjectId) }));
+    },
+
+    async upsertDetailSubject(subject) {
+      await upsertDocument('subjects', subject);
+    },
+
+    async upsertDetailEpisodes(subjectId, episodes) {
+      const documents = Array.isArray(episodes) ? episodes : [];
+      for (let index = 0; index < documents.length; index += 1) {
+        await upsertDocument('episodes', documents[index]);
       }
     },
 

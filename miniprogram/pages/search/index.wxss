@@ -181,6 +181,10 @@
   border-bottom: none;
 }
 
+.result-row-pressed {
+  opacity: 0.72;
+}
+
 .result-cover-wrap {
   flex-shrink: 0;
   width: 112rpx;

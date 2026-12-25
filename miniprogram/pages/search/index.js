@@ -33,6 +33,17 @@ Page({
     this.startSearch(this.data.submittedKeyword || this.data.keyword);
   },
 
+  goDetail(event) {
+    const dataset = event && event.currentTarget && event.currentTarget.dataset
+      ? event.currentTarget.dataset
+      : {};
+    const subjectId = typeof dataset.subjectId === 'string' ? dataset.subjectId : '';
+    if (!subjectId) {
+      return;
+    }
+    wx.navigateTo({ url: `/pages/detail/index?id=${encodeURIComponent(subjectId)}` });
+  },
+
   startSearch(rawKeyword) {
     const keyword = typeof rawKeyword === 'string' ? rawKeyword.trim() : '';
     if (!keyword) {
