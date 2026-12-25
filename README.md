@@ -138,7 +138,7 @@ npm test
 
 ### 1. 导入项目与填写公开配置
 
-1. 用微信开发者工具导入仓库根目录（`project.config.json` 指向 `miniprogram/` 与 `cloudfunctions/`）。仓库里的 AppID 是 `touristappid` 占位；要连接真实云开发，请在导入/项目详情中换成自己的小程序 AppID，并开通微信云开发、记下环境 ID。
+1. 用微信开发者工具导入仓库根目录（`project.config.json` 指向 `miniprogram/` 与 `cloudfunctions/`，并已预填你的小程序 AppID `wx3ce111419f845422`）。导入时确认 AppID 正确；如果换成别的小程序再修改 `appid`。随后开通微信云开发并记下环境 ID。
 2. 把环境 ID 填入 `miniprogram/config.js` 的 `cloudEnvId`（与准备初始化时用的 `CLOUDBASE_ENV_ID` 保持一致）。品牌文案与占位图标也在这个文件里。
 3. 按「订阅提醒模板配置」填写模板 ID、标题与字段映射，并同步共享副本；提醒功能需要真实模板方可上线。
 4. 不要把 AppSecret、SecretKey 或任何私钥写进仓库、Issue 或聊天。
@@ -210,7 +210,7 @@ npm run init:cloud
 - [ ] 完成小程序主体注册、认证（如平台要求）与**小程序备案**，确认服务类目可用于放送日历/追番工具。
 - [ ] 在微信公众平台填写并发布**隐私保护指引**，核对与本 README「隐私说明」及实际后台能力一致。
 - [ ] 完成**订阅消息模板申请**（一次性订阅），取得模板 ID 与 `name`、`episode`、`time` 三个关键词映射；同步 `shared/template-config.js`、`cloudfunctions/api/shared/template-config.js`、`cloudfunctions/pushReminders/shared/template-config.js` 与 `miniprogram/config.js`，然后重新部署 `api` 和 `pushReminders`。
-- [ ] 把 `project.config.json` 的 AppID 和 `miniprogram/config.js` 的云环境 ID 改成正式值；仓库和 Issue 中不得出现 AppSecret、SecretKey、`.env` 或 `project.private.config.json`。
+- [ ] 确认 `project.config.json` 的 AppID 已是你的正式小程序（当前为 `wx3ce111419f845422`），并把 `miniprogram/config.js` 的云环境 ID 改成正式值；仓库和 Issue 中不得出现 AppSecret、SecretKey、`.env` 或 `project.private.config.json`。
 - [ ] 在正式云环境运行一次 `npm run init:cloud`，确认 6 个集合、7 个索引与 `ADMINONLY` 权限；再运行一次确认幂等（不重建、不清空已有数据）。
 - [ ] 部署 `api`、`syncAiring`、`pushReminders` 三个云函数与两个定时触发器（每日 04:00 同步、每 5 分钟推送），上传 `subscribeMessage.send` 权限，并手动触发同步成功。
 - [ ] 按「在模拟器和真机上走一遍」验收；在真机确认订阅消息真实送达、合并、跳转与额度扣减。
