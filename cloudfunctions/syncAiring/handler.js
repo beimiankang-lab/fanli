@@ -65,6 +65,7 @@ function createSyncAiringHandler(options) {
     ? settings.precisionSource
     : null;
   const precisionFailureLimit = Math.max(1, Math.trunc(Number(settings.precisionFailureLimit) || DEFAULT_PRECISION_FAILURE_LIMIT));
+  const fetchConcurrency = Math.max(1, Math.min(8, Math.trunc(Number(settings.fetchConcurrency) || FETCH_CONCURRENCY)));
   const now = settings.now || (() => new Date());
   const logger = settings.logger || console;
 
@@ -198,14 +199,14 @@ function createSyncAiringHandler(options) {
       }
 
       const ids = uniquePositiveIds(entries);
-      const details = await mapWithConcurrency(ids, FETCH_CONCURRENCY, (id) => dataSource.fetchSubject(id));
+      const details = await mapWithConcurrency(ids, fetchConcurrency, (id) => dataSource.fetchSubject(id));
       const detailsById = {};
       ids.forEach((id, index) => {
         detailsById[String(id)] = details[index];
       });
 
       const supportedIds = ids.filter((id) => isSupportedJapaneseSubject(detailsById[String(id)]));
-      const episodeLists = await mapWithConcurrency(supportedIds, FETCH_CONCURRENCY, (id) => dataSource.fetchEpisodes(id));
+      const episodeLists = await mapWithConcurrency(supportedIds, fetchConcurrency, (id) => dataSource.fetchEpisodes(id));
       const episodesById = {};
       supportedIds.forEach((id, index) => {
         episodesById[String(id)] = episodeLists[index];

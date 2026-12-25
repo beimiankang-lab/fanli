@@ -6,6 +6,44 @@ const { createAnilistSource } = require('../cloudfunctions/syncAiring/anilist-so
 const { parseAiringSnapshotDocument } = require('../shared/snapshot');
 
 const DEFAULT_BANGUMI_BASE_URL = 'https://api.bgm.tv';
+const REQUEST_ATTEMPTS = 4;
+const REQUEST_RETRY_DELAY_MS = 500;
+
+function isRetriable(error) {
+  if (!error || typeof error.code !== 'string') {
+    return false;
+  }
+  if (/(TIMEOUT|NETWORK_ERROR)$/.test(error.code)) {
+    return true;
+  }
+  if (error.code.endsWith('HTTP_ERROR')) {
+    const match = /HTTP (\d+)/.exec(error.message || '');
+    if (match) {
+      const status = Number(match[1]);
+      return status === 429 || status >= 500;
+    }
+  }
+  return false;
+}
+
+function createRetryingRequestJson(requestJson) {
+  return async (url, options) => {
+    let lastError;
+    for (let attempt = 1; attempt <= REQUEST_ATTEMPTS; attempt += 1) {
+      try {
+        return await requestJson(url, options);
+      } catch (error) {
+        lastError = error;
+        if (attempt >= REQUEST_ATTEMPTS || !isRetriable(error)) {
+          throw error;
+        }
+        console.warn(`[build-snapshot] 请求暂时失败，${REQUEST_RETRY_DELAY_MS * attempt}ms 后重试（第 ${attempt + 1} 次）：${error.code}`);
+        await new Promise((resolve) => setTimeout(resolve, REQUEST_RETRY_DELAY_MS * attempt));
+      }
+    }
+    throw lastError;
+  };
+}
 
 function resolveBangumiAttempts() {
   const baseUrl = String(process.env.BANGUMI_BASE_URL || DEFAULT_BANGUMI_BASE_URL).trim();
@@ -62,13 +100,17 @@ async function main() {
   };
 
   let result = null;
+  let lastAttempt = null;
+  const retryingRequestJson = createRetryingRequestJson(defaultRequestJson);
   for (const attempt of resolveBangumiAttempts()) {
+    lastAttempt = attempt;
     console.log(`[build-snapshot] 尝试 Bangumi 上游：${attempt.label}`);
     capturedSnapshot = null;
     const handler = createSyncAiringHandler({
       repository,
-      dataSource: createBangumiDataSource({ baseUrl: attempt.baseUrl }),
-      precisionSource: createAnilistSource(),
+      dataSource: createBangumiDataSource({ baseUrl: attempt.baseUrl, requestJson: retryingRequestJson }),
+      precisionSource: createAnilistSource({ requestJson: retryingRequestJson }),
+      fetchConcurrency: 1,
       now: () => new Date(),
       logger: console
     });
@@ -76,7 +118,7 @@ async function main() {
     if (result && result.ok === true && capturedSnapshot) {
       break;
     }
-    console.warn(`[build-snapshot] 上游不可用：${attempt.label}`, JSON.stringify(result && result.error));
+    console.warn(`[build-snapshot] 上游不可用：${lastAttempt.label}`, JSON.stringify(result && result.error));
   }
   if (!result || result.ok !== true || !capturedSnapshot) {
     console.error('[build-snapshot] Bangumi 上游不可用；可通过 BANGUMI_BASE_URL 指定兼容上游后重试。');

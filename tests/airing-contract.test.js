@@ -64,7 +64,7 @@ test('AniList enrichment happens in the GitHub snapshot builder and is never cal
   assert.match(handler, /matchAnilistMedia/);
   assert.match(handler, /applyPreciseTimes/);
   const builder = read('scripts/build-airing-snapshot.js');
-  assert.match(builder, /createAnilistSource\(\)/);
+  assert.match(builder, /createAnilistSource\(/);
   assert.match(builder, /getCachedPreciseTimes/);
   assert.match(read('cloudfunctions/syncAiring/index.js'), /createSnapshotSource\(\)/);
   assert.match(read('cloudfunctions/syncAiring/anilist-source.js'), /graphql\.anilist\.co/);
