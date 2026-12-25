@@ -1,6 +1,7 @@
 const cloud = require('wx-server-sdk');
 const { createPushRemindersHandler } = require('./handler');
 const templateConfig = require('./shared/template-config');
+const { parseAiringSnapshotDocument, createSnapshotLookup } = require('./shared/snapshot');
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 
@@ -70,6 +71,25 @@ function chunk(values, size) {
   return chunks;
 }
 
+let airingSnapshotCache = { value: null, expiresAt: 0 };
+
+async function readAiringSnapshot() {
+  if (Date.now() < airingSnapshotCache.expiresAt) {
+    return airingSnapshotCache.value;
+  }
+  let value = null;
+  try {
+    const result = await db.collection('meta').doc('airingSnapshot').get();
+    value = parseAiringSnapshotDocument(result && result.data);
+  } catch (error) {
+    if (!isDocumentNotFound(error)) {
+      throw error;
+    }
+  }
+  airingSnapshotCache = { value, expiresAt: Date.now() + 10000 };
+  return value;
+}
+
 const repository = {
   async listRemindFollows() {
     return fetchAllPages(() => db.collection('follows').where({ remind: true }));
@@ -82,7 +102,18 @@ const repository = {
   async getSubjectsByIds(ids) {
     const uniqueIds = Array.from(new Set((ids || []).map(String)));
     const subjects = [];
-    for (const part of chunk(uniqueIds, 20)) {
+    const snapshot = await readAiringSnapshot();
+    const lookup = createSnapshotLookup(snapshot);
+    const missingIds = [];
+    uniqueIds.forEach((id) => {
+      const subject = lookup.subjectsById.get(id);
+      if (subject) {
+        subjects.push(subject);
+      } else {
+        missingIds.push(id);
+      }
+    });
+    for (const part of chunk(missingIds, 20)) {
       const result = await db.collection('subjects').where({ _id: command.in(part) }).limit(20).get();
       if (result && Array.isArray(result.data)) {
         subjects.push(...result.data);
@@ -97,6 +128,14 @@ const repository = {
     uniqueIds.forEach((id) => {
       result[id] = [];
     });
+    const snapshot = await readAiringSnapshot();
+    if (snapshot) {
+      const lookup = createSnapshotLookup(snapshot);
+      uniqueIds.forEach((id) => {
+        result[id] = (lookup.episodesBySubjectId.get(id) || []).slice();
+      });
+      return result;
+    }
     for (const part of chunk(uniqueIds, 20)) {
       const rows = await fetchAllPages(() => db.collection('episodes').where({ subjectId: command.in(part) }));
       rows.forEach((row) => {

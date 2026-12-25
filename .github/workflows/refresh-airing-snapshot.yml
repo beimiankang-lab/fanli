@@ -1,0 +1,59 @@
+name: Refresh airing snapshot
+
+on:
+  schedule:
+    # UTC 18:30 = 北京时间 02:30，赶在云函数 04:00 拉取快照之前生成。
+    - cron: '30 18 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: airing-snapshot
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: 准备上次快照中的精确时刻
+        run: |
+          mkdir -p "$RUNNER_TEMP"
+          if git ls-remote --exit-code --heads origin snapshot >/dev/null 2>&1; then
+            git fetch --depth=1 origin snapshot
+            git show FETCH_HEAD:snapshots/airing-latest.json > "$RUNNER_TEMP/previous.json" || true
+          fi
+
+      - name: 从 Bangumi 与 AniList 生成快照
+        env:
+          PREVIOUS_SNAPSHOT_FILE: ${{ runner.temp }}/previous.json
+        run: node scripts/build-airing-snapshot.js "$RUNNER_TEMP/airing-snapshot.json"
+
+      - name: 发布快照分支
+        env:
+          SNAPSHOT_FILE: ${{ runner.temp }}/airing-snapshot.json
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin snapshot >/dev/null 2>&1; then
+            git fetch --depth=1 origin snapshot
+            git checkout -B snapshot FETCH_HEAD
+          else
+            git checkout --orphan snapshot
+            git rm -rf . >/dev/null 2>&1 || true
+          fi
+          mkdir -p snapshots
+          DAY="$(date -u +%F)"
+          cp "$SNAPSHOT_FILE" "snapshots/airing-${DAY}.json"
+          cp "$SNAPSHOT_FILE" snapshots/airing-latest.json
+          find snapshots -maxdepth 1 -type f -name 'airing-20*.json' | sort -r | tail -n +8 | xargs -r rm -f
+          git add -A
+          git commit -m "chore: refresh airing snapshot ${DAY}" || echo "snapshot unchanged"
+          git push origin HEAD:snapshot

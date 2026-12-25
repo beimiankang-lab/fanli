@@ -21,6 +21,13 @@ test('shared airing, time, precision, onsite, search, detail, follows and remind
   assert.equal(read('cloudfunctions/api/shared/follows.js'), read('shared/follows.js'), 'api/shared/follows.js is stale');
   assert.equal(read('cloudfunctions/pushReminders/shared/follows.js'), read('shared/follows.js'), 'pushReminders/shared/follows.js is stale');
   assert.equal(read('cloudfunctions/api/shared/reminders.js'), read('shared/reminders.js'), 'api/shared/reminders.js is stale');
+  for (const functionName of ['api', 'syncAiring', 'pushReminders']) {
+    assert.equal(
+      read(`cloudfunctions/${functionName}/shared/snapshot.js`),
+      read('shared/snapshot.js'),
+      `${functionName}/shared/snapshot.js is stale`
+    );
+  }
   assert.equal(
     read('cloudfunctions/syncAiring/shared/precision.js'),
     read('shared/precision.js'),
@@ -42,7 +49,7 @@ function listTextFiles(directory) {
   return files;
 }
 
-test('AniList enrichment stays in syncAiring and is never called or imported from the mini program or api function', () => {
+test('AniList enrichment happens in the GitHub snapshot builder and is never called or imported from the mini program or api function', () => {
   for (const directory of ['miniprogram', 'cloudfunctions/api']) {
     for (const file of listTextFiles(path.join(ROOT, directory))) {
       const relative = path.relative(ROOT, file);
@@ -56,8 +63,10 @@ test('AniList enrichment stays in syncAiring and is never called or imported fro
   const handler = read('cloudfunctions/syncAiring/handler.js');
   assert.match(handler, /matchAnilistMedia/);
   assert.match(handler, /applyPreciseTimes/);
-  assert.match(read('cloudfunctions/syncAiring/index.js'), /createAnilistSource\(\)/);
-  assert.match(read('cloudfunctions/syncAiring/index.js'), /getCachedPreciseTimes/);
+  const builder = read('scripts/build-airing-snapshot.js');
+  assert.match(builder, /createAnilistSource\(\)/);
+  assert.match(builder, /getCachedPreciseTimes/);
+  assert.match(read('cloudfunctions/syncAiring/index.js'), /createSnapshotSource\(\)/);
   assert.match(read('cloudfunctions/syncAiring/anilist-source.js'), /graphql\.anilist\.co/);
 });
 

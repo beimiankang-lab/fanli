@@ -6,6 +6,7 @@ const {
 } = require('./shared/time');
 const { buildTodayView, buildWeekView, presentSyncStatus } = require('./shared/airing');
 const { buildSearchResponse, SEARCH_RESULT_LIMIT } = require('./shared/search');
+const { createSnapshotLookup } = require('./shared/snapshot');
 const {
   buildDetailView,
   mergeDetailEpisodes,
@@ -302,6 +303,14 @@ function createApiHandler(options) {
       if (logger && typeof logger.error === 'function') {
         logger.error('[api] 获取番剧详情失败', error);
       }
+      if (existingSubject) {
+        return readDetailResponse(buildDetailView({
+          subject: existingSubject,
+          episodes: existingEpisodes,
+          now: nowDate,
+          fromCache: true
+        }), subjectId);
+      }
       return failure('DETAIL_UNAVAILABLE', '暂时无法获取番剧详情，请稍后重试。');
     }
 
@@ -310,6 +319,14 @@ function createApiHandler(options) {
     if (!normalized) {
       if (logger && typeof logger.error === 'function') {
         logger.error('[api] 番剧详情数据无法识别');
+      }
+      if (existingSubject) {
+        return readDetailResponse(buildDetailView({
+          subject: existingSubject,
+          episodes: existingEpisodes,
+          now: nowDate,
+          fromCache: true
+        }), subjectId);
       }
       return failure('DETAIL_UNAVAILABLE', '暂时无法获取番剧详情，请稍后重试。');
     }
@@ -356,13 +373,19 @@ function createApiHandler(options) {
     });
     const subjects = [];
     const episodesBySubjectId = {};
+    const snapshot = typeof repository.getAiringSnapshot === 'function'
+      ? await repository.getAiringSnapshot()
+      : null;
+    const lookup = createSnapshotLookup(snapshot);
     for (const subjectId of ids) {
-      const subject = await repository.getSubjectById(subjectId);
+      const snapshotSubject = lookup.subjectsById.get(subjectId) || null;
+      const subject = snapshotSubject || await repository.getSubjectById(subjectId);
       if (!subject) {
         continue;
       }
       subjects.push(subject);
-      const episodes = await repository.listEpisodesBySubjectId(subjectId);
+      const snapshotEpisodes = lookup.episodesBySubjectId.get(subjectId);
+      const episodes = snapshotEpisodes || await repository.listEpisodesBySubjectId(subjectId);
       episodesBySubjectId[subjectId] = Array.isArray(episodes) ? episodes : [];
     }
     const items = buildFollowItems({

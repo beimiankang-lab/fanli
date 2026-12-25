@@ -5,7 +5,8 @@
   "description": "番历：日本连载番放送日历、追番与提醒（原生微信小程序 + 微信云开发）",
   "scripts": {
     "test": "node --test",
-    "init:cloud": "node scripts/init-cloud.js"
+    "init:cloud": "node scripts/init-cloud.js",
+    "build:snapshot": "node scripts/build-airing-snapshot.js"
   },
   "engines": {
     "node": ">=20"

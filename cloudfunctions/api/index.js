@@ -3,6 +3,12 @@ const { createApiHandler } = require('./handler');
 const { createBangumiSearchSource } = require('./bangumi-search-source');
 const { createBangumiDetailSource } = require('./bangumi-detail-source');
 const { makeFollowId } = require('./shared/follows');
+const {
+  parseAiringSnapshotDocument,
+  createSnapshotLookup,
+  mergeSnapshotSubject,
+  mergeSnapshotEpisode
+} = require('./shared/snapshot');
 const templateConfig = require('./template-config');
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
@@ -65,6 +71,25 @@ async function upsertDocument(collectionName, input) {
   }
 }
 
+let airingSnapshotCache = { value: null, expiresAt: 0 };
+
+async function readAiringSnapshot() {
+  if (Date.now() < airingSnapshotCache.expiresAt) {
+    return airingSnapshotCache.value;
+  }
+  let value = null;
+  try {
+    const result = await db.collection('meta').doc('airingSnapshot').get();
+    value = parseAiringSnapshotDocument(result && result.data);
+  } catch (error) {
+    if (!isDocumentNotFound(error)) {
+      throw error;
+    }
+  }
+  airingSnapshotCache = { value, expiresAt: Date.now() + 10000 };
+  return value;
+}
+
 const api = createApiHandler({
   getOpenid: () => {
     const context = cloud.getWXContext() || {};
@@ -103,19 +128,39 @@ const api = createApiHandler({
     },
 
     async getSubjectById(subjectId) {
+      let dbSubject = null;
       try {
         const result = await db.collection('subjects').doc(String(subjectId)).get();
-        return result && result.data ? result.data : null;
+        dbSubject = result && result.data ? result.data : null;
       } catch (error) {
         if (isDocumentNotFound(error)) {
-          return null;
+          dbSubject = null;
+        } else {
+          throw error;
         }
-        throw error;
       }
+      const snapshot = await readAiringSnapshot();
+      const lookup = createSnapshotLookup(snapshot);
+      return mergeSnapshotSubject(lookup.subjectsById.get(String(subjectId)) || null, dbSubject);
     },
 
     async listEpisodesBySubjectId(subjectId) {
-      return fetchAllPages(() => db.collection('episodes').where({ subjectId: String(subjectId) }));
+      const snapshot = await readAiringSnapshot();
+      const lookup = createSnapshotLookup(snapshot);
+      const snapshotEpisodes = lookup.episodesBySubjectId.get(String(subjectId)) || [];
+      const dbRows = await fetchAllPages(() => db.collection('episodes').where({ subjectId: String(subjectId) }));
+      const dbById = new Map();
+      dbRows.forEach((row) => {
+        const id = row && row.id !== undefined && row.id !== null ? String(row.id) : String(row && row._id);
+        dbById.set(id, row);
+      });
+      const merged = snapshotEpisodes.map((episode) => {
+        const key = episode && episode.id !== undefined && episode.id !== null ? String(episode.id) : '';
+        const dbEpisode = dbById.get(key) || null;
+        dbById.delete(key);
+        return mergeSnapshotEpisode(episode, dbEpisode);
+      });
+      return merged.concat(Array.from(dbById.values()));
     },
 
     async getFollow(openid, subjectId) {
@@ -194,6 +239,10 @@ const api = createApiHandler({
     },
 
     async listEpisodesForDay(dayKey) {
+      const snapshot = await readAiringSnapshot();
+      if (snapshot) {
+        return snapshot.episodes.slice();
+      }
       const [dated, undated] = await Promise.all([
         fetchAllPages(() => db.collection('episodes').where({ displayDateKey: dayKey })),
         fetchAllPages(() => db.collection('episodes').where({ displayDateKey: '' }))
@@ -202,6 +251,10 @@ const api = createApiHandler({
     },
 
     async listEpisodesForRange(startKey, endKey) {
+      const snapshot = await readAiringSnapshot();
+      if (snapshot) {
+        return snapshot.episodes.slice();
+      }
       const range = command.gte(startKey).and(command.lte(endKey));
       const [dated, undated] = await Promise.all([
         fetchAllPages(() => db.collection('episodes').where({ displayDateKey: range })),
@@ -213,14 +266,29 @@ const api = createApiHandler({
     async getSubjectsByIds(ids) {
       const uniqueIds = Array.from(new Set((ids || []).map(String)));
       const subjects = [];
-      for (let start = 0; start < uniqueIds.length; start += 20) {
-        const chunk = uniqueIds.slice(start, start + 20);
+      const snapshot = await readAiringSnapshot();
+      const lookup = createSnapshotLookup(snapshot);
+      const missingIds = [];
+      uniqueIds.forEach((id) => {
+        const snapshotSubject = lookup.subjectsById.get(id);
+        if (snapshotSubject) {
+          subjects.push(snapshotSubject);
+        } else {
+          missingIds.push(id);
+        }
+      });
+      for (let start = 0; start < missingIds.length; start += 20) {
+        const chunk = missingIds.slice(start, start + 20);
         const result = await db.collection('subjects').where({ _id: command.in(chunk) }).limit(20).get();
         if (result && Array.isArray(result.data)) {
           subjects.push(...result.data);
         }
       }
       return subjects;
+    },
+
+    async getAiringSnapshot() {
+      return readAiringSnapshot();
     }
   },
   now: () => new Date(),
