@@ -1,13 +1,60 @@
 const fs = require('node:fs');
 const path = require('node:path');
+const { execFile } = require('node:child_process');
 const { createSyncAiringHandler } = require('../cloudfunctions/syncAiring/handler');
-const { createBangumiDataSource, defaultRequestJson } = require('../cloudfunctions/syncAiring/bangumi-source');
+const { createBangumiDataSource } = require('../cloudfunctions/syncAiring/bangumi-source');
 const { createAnilistSource } = require('../cloudfunctions/syncAiring/anilist-source');
 const { parseAiringSnapshotDocument } = require('../shared/snapshot');
 
 const DEFAULT_BANGUMI_BASE_URL = 'https://api.bgm.tv';
 const REQUEST_ATTEMPTS = 4;
 const REQUEST_RETRY_DELAY_MS = 500;
+
+// GitHub-hosted runners have periodically hung on the first Node HTTPS
+// request to Bangumi while the system curl works. Keep the cloud runtime on
+// Node HTTPS and only use curl in this Actions-side builder.
+function createCurlRequestJson() {
+  return function curlRequestJson(url, options) {
+    const settings = options || {};
+    const prefix = /anilist/i.test(url) ? 'ANILIST' : 'BANGUMI';
+    const label = prefix === 'ANILIST' ? 'AniList' : 'Bangumi';
+    const timeoutMs = Number(settings.timeoutMs) || 10000;
+    const args = ['-4', '--silent', '--show-error', '--compressed', '--max-time', String(Math.max(1, Math.ceil(timeoutMs / 1000)))];
+    Object.keys(settings.headers || {}).forEach((name) => {
+      args.push('-H', `${name}: ${settings.headers[name]}`);
+    });
+    if (settings.body !== undefined) {
+      args.push('-X', 'POST', '-H', 'Content-Type: application/json', '--data-binary', JSON.stringify(settings.body));
+    }
+    args.push('--write-out', '\n%{http_code}', url);
+    return new Promise((resolve, reject) => {
+      execFile('curl', args, { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 }, (error, stdout, stderr) => {
+        if (error) {
+          const failure = new Error(`${label} 请求失败：${error.code === 28 ? '超时' : (stderr || error.message).trim()}`);
+          failure.code = error.code === 28 ? `${prefix}_TIMEOUT` : `${prefix}_NETWORK_ERROR`;
+          reject(failure);
+          return;
+        }
+        const splitAt = stdout.lastIndexOf('\n');
+        const bodyText = splitAt >= 0 ? stdout.slice(0, splitAt) : '';
+        const status = splitAt >= 0 ? Number(stdout.slice(splitAt + 1).trim()) : 0;
+        if (!Number.isFinite(status) || status < 200 || status >= 300) {
+          const failure = new Error(`${label} 返回 HTTP ${Number.isFinite(status) ? status : 0}`);
+          failure.code = `${prefix}_HTTP_ERROR`;
+          reject(failure);
+          return;
+        }
+        try {
+          resolve(JSON.parse(bodyText));
+        } catch (parseError) {
+          const failure = new Error(`${label} 返回了无法解析的数据`);
+          failure.code = `${prefix}_INVALID_JSON`;
+          reject(failure);
+        }
+      });
+    });
+  };
+}
 
 function isRetriable(error) {
   if (!error || typeof error.code !== 'string') {
@@ -101,7 +148,7 @@ async function main() {
 
   let result = null;
   let lastAttempt = null;
-  const retryingRequestJson = createRetryingRequestJson(defaultRequestJson);
+  const retryingRequestJson = createRetryingRequestJson(createCurlRequestJson());
   for (const attempt of resolveBangumiAttempts()) {
     lastAttempt = attempt;
     console.log(`[build-snapshot] 尝试 Bangumi 上游：${attempt.label}`);
