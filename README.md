@@ -4,7 +4,7 @@
 
 「番历」是一个原生微信小程序（微信云开发）：自动同步日本连载番的放送日历，按北京时间展示今天与本周的安排；可以搜索、收藏番剧，按番独立开关更新提醒，并在详情页查看制作公司、导演、Staff、角色与 CV 等完整资料。
 
-**当前状态：产品规格已定稿（`spec-v1`）；正在按 ticket 落地代码。前十张切片（#2 品牌化小程序外壳与云端握手；#3 放送同步与「今日」；#4 周日历；#5 精确开播时刻；#6 搜索番剧；#7 番剧详情；#8 收藏与我的追番；#9 逐部提醒开关与额度账本；#10 每 5 分钟推送；#11 站内保底标记与失效续订提示）已实现并通过本地测试；最终交付（#12）仍待实现；真实微信云环境部署与真机验收仍待 AppID、云环境与订阅模板就绪。其余能力见 [Issue #2–#12](https://github.com/beimiankang-lab/fanli/issues)。**
+**当前状态：产品规格已定稿（`spec-v1`）；11 张切片（#2–#12，含最终交付脚本、部署手册与上线清单）均已实现并通过本地回归。真实微信云环境部署与真机验收仍需你的 AppID、云环境与订阅模板就绪；本地测试全部通过不等于真实订阅消息已送达。各切片见 [Issue #2–#12](https://github.com/beimiankang-lab/fanli/issues)。**
 
 ## 文档
 
@@ -28,7 +28,7 @@
 
 完整规则、页面说明、数据模型、验收与测试方式见[产品规格](docs/spec.md)。
 
-## 当前已落地的切片
+## 已落地的切片（#2–#11）
 
 第 1 张切片（[#2 Walking skeleton](https://github.com/beimiankang-lab/fanli/issues/2)）：
 
@@ -109,40 +109,72 @@
 - 账本被 `pushReminders` 的 `43101` 等终态无授权错误标记为失效后，`api` 的 `getQuota` 返回 `invalid: true` 并把剩余额度按 0 展示；授权/续订被接受后，按新的成功授权重新计算额度并清除失效状态。详情页与我的追番的开关仍可操作，但额度区会明确显示「提醒已失效，点此续订」；额度为 0 且未失效时显示「提醒额度不足，点此续订」。点续订只走既有的一次性订阅授权流程，拒绝不会清除失效状态、不会发错提示，也不会要求再次弹窗。
 - 相关纯逻辑在 `shared/onsite-status.js`，已按部署规则复制到 `cloudfunctions/api/shared/`、`cloudfunctions/syncAiring/shared/` 与 `cloudfunctions/pushReminders/shared/`；`shared/airing.js` 与 `shared/follows.js` 共用它。本地测试覆盖精确时刻与纯日期边界、跨 UTC 日、我的追番开播后当天保留、账本失效与续订、页面标记与两种续订提示，以及共享副本一致性。
 
-最终交付与全链路回归由 #12 收尾；「日历」页首版不做月历。
+最终交付脚本、部署手册、上线清单与全链路回归见下文「快速开始与部署」与「上线前清单（#12）」；「日历」页首版不做月历。
 
 ## 本地测试
 
-需要 Node.js 20+（推荐 22/24）。测试没有第三方依赖，不需要联网、云环境或微信开发者工具：
+需要 Node.js 20+（推荐 22/24）。在仓库根运行：
 
 ```powershell
 npm test
 ```
 
-当前共有 185 个本地测试。测试只验证注入假仓储/假时钟/假数据源的处理器、纯逻辑、配置与契约，不会调用真实微信接口或第三方番剧 API，也不需要云环境。真实 Bangumi 接口的手工冒烟不作为测试依赖。
+`npm test` 使用的是 Node 内置 `node:test`，不需要联网、云环境或微信开发者工具；直接从干净检出运行也不需要先 `npm install`。当前共有 195 个本地测试，覆盖 11 张切片的纯逻辑、假仓储/假时钟/假数据源处理器、配置/资源/共享副本契约，以及初始化脚本的幂等与安全约束。测试不会调用真实微信接口或第三方番剧 API，也不会连接真实云数据库。真实 Bangumi 接口的手工冒烟、真实云部署与真机送达不作为测试依赖。
 
-## 导入微信开发者工具与首次同步
+## 快速开始与部署
 
-1. 用微信开发者工具导入仓库根目录（`project.config.json` 指向 `miniprogram/` 与 `cloudfunctions/`）。仓库里的 AppID 是 `touristappid` 占位；要连接真实云开发，请在导入/项目详情中换成自己的小程序 AppID。
-2. 开通微信云开发并记下环境 ID，把它填入 `miniprogram/config.js` 的 `cloudEnvId`；留空时使用工具的默认云环境。`subscribeTemplate` 里的模板 ID 与字段映射仍是占位，提醒功能需要先按下文的「订阅提醒模板配置」填写。
-3. 在云开发控制台创建集合 `meta`、`subjects`、`episodes`、`follows`、`users`、`pushLogs`，权限设为仅云函数可读写（小程序端只通过 `api` 云函数读取）。建议创建索引：
-   - `subjects`：`isAiring` 升序（同步时查找需要退役的旧条目）。详情资料、Staff、角色、关联与 `detailFetchedAt` 等字段直接写入同一 `subjects` 文档，不新增集合或额外索引。
-   - `episodes`：`displayDateKey` 升序（「今日」按北京时间日期、「日历」按日期范围读取单集；没有日期的单集以空字符串保存，并由同一索引覆盖读取）。
-   - `subjects`、`episodes`：`hasExactTime` 升序（同步开始前读取上次验证过的精确时刻，用于幂等保留已有时间；建议建立该索引）。
-    - `follows`：`openid` 升序（读取当前微信用户的追番列表）；收藏记录的 `_id` 为 `openid_subjectId`，使用默认索引。
-    - `users`：无额外索引；提醒额度账本按 `_id = openid` 保存，模板额度在文档的 `templates` 字段内，使用默认索引。
-    - `pushLogs`：无额外索引；成功/终态失败的去重文档使用确定性 `_id`（如 `success_<templateId>_<openid>_<windowStartMs>`），瞬态失败与跳过记录由数据库生成文档 ID。
-   - `meta`：无需额外索引；`subjects`、`episodes` 的 `_id` 使用默认索引。
-4. 在开发者工具中右键 `cloudfunctions/api`，选择「上传并部署：云端安装依赖」。它同时提供握手、`getToday`、`getWeek`、`search`、`getDetail`、`getFollows`、`follow`、`unfollow`、`getQuota`、`recordSubscription` 与 `setReminder`。
-5. 右键 `cloudfunctions/syncAiring`，选择「上传并部署：云端安装依赖」。再上传 `cloudfunctions/syncAiring/config.json` 中的定时触发器（或在云开发控制台为 `syncAiring` 新建定时触发器，cron 为 `0 0 4 * * * *`，按北京时间每日 04:00 触发）。
-6. 在云开发控制台找到 `syncAiring`，用测试事件 `{}` 或 `{"action":"sync"}` 手动触发一次同步。成功时返回 `ok: true` 与 `summary`；也可以传 `{"action":"status"}` 只查状态，或用 `{"action":"sync"}` 手动刷新。
-7. 用模拟器打开「今日」页：应有今日放送列表（当天没有放送时为空态），并显示「数据更新于 …」；如果最近一次同步失败，列表仍会显示上次可用数据并出现错误提示。
-8. 用模拟器打开「我的」页，点击「测试云端连接」：状态应变为「已连接」，并显示最近握手时间（北京时间）。
-9. 用模拟器打开「日历」页：应显示本周周一至周日与今天高亮；切换上一周/下一周、点选某天后，列表与日期标题应同步更新。没有放送数据的周或日期显示空状态，而不是报错。
-10. 对已同步的当前周条目点击任意一行（或从搜索页点击结果）进入详情：首次打开后应看到完整资料、单集和来源提示；再次进入优先读缓存，点「刷新资料」会传入 `refresh: true` 并重新抓取。到一个没有详情缓存的条目（例如未同步的搜索条目）首次打开时，`getDetail` 应按需抓取后再显示。
-11. 在详情页点「收藏这部番」，回到「我的」页应看到「我的追番」及下一集信息；已完结番标为「已完结」且不显示下一集。打开「今日」或「日历」的「只看我追的」，列表只保留收藏番；取消收藏后，该番会从列表和筛选结果中消失。换一个微信用户（或清除本地登录态）应看不到上一位用户的收藏。
-12. 在详情页或「我的追番」中把某部连载番的提醒开关从关拨到开，应只弹一次订阅授权；接受后开关打开，「我的」页额度摘要的获得次数 +1、预计剩余次数随之增加；拒绝后开关保持关闭。点「续订提醒」再次授权也应只加 1 次。满足提醒条件、有额度且到达触发窗口时，由 `pushReminders` 推送（见步骤 13）；不满足时不会发送。今日页、周日历与「我的追番」的条目会按同一套触发时刻显示「即将开播 / 已更新」站内标记，它不依赖授权或推送成功；额度为 0 或模板失效时，「我的」页额度区分别显示「提醒额度不足，点此续订」或「提醒已失效，点此续订」。
-13. 右键 `cloudfunctions/pushReminders`，选择「上传并部署：云端安装依赖」；同时上传 `cloudfunctions/pushReminders/config.json` 中的定时触发器与权限（cron `0 */5 * * * * *`，即每 5 分钟；`subscribeMessage.send`）。模板与字段映射填好后，可在云开发控制台用测试事件 `{}` 手动触发一次，返回的 `summary` 含有 `plans`、`sent`、`failed`、`retryableFailed` 与 `skipped`；在数据库 `pushLogs` 中查看每次尝试。真实收到订阅消息需要真机、真实模板、用户已授权且仍有额度，本地测试不调用微信接口。
+本地测试不需要先做下面任何部署。要真正运行小程序，按这个顺序：
+
+### 0. 本地准备
+
+需要 Node.js 20+（推荐 22/24）和微信开发者工具。在仓库根运行：
+
+```powershell
+npm install
+npm test
+```
+
+`npm install` 只安装根项目的开发依赖 `@cloudbase/manager-node@5.11.0`，用于下一键初始化云数据库；三个云函数的依赖由开发者工具在部署时安装。`npm test` 仍只用 Node 内置测试运行器，不联网、不需要云环境或微信工具。
+
+### 1. 导入项目与填写公开配置
+
+1. 用微信开发者工具导入仓库根目录（`project.config.json` 指向 `miniprogram/` 与 `cloudfunctions/`）。仓库里的 AppID 是 `touristappid` 占位；要连接真实云开发，请在导入/项目详情中换成自己的小程序 AppID，并开通微信云开发、记下环境 ID。
+2. 把环境 ID 填入 `miniprogram/config.js` 的 `cloudEnvId`（与准备初始化时用的 `CLOUDBASE_ENV_ID` 保持一致）。品牌文案与占位图标也在这个文件里。
+3. 按「订阅提醒模板配置」填写模板 ID、标题与字段映射，并同步共享副本；提醒功能需要真实模板方可上线。
+4. 不要把 AppSecret、SecretKey 或任何私钥写进仓库、Issue 或聊天。
+
+### 2. 一条命令初始化云数据库（幂等）
+
+`npm run init:cloud` 是唯一的数据库初始化入口，执行 `scripts/init-cloud.js`。在仓库根 PowerShell 当前会话临时设置环境变量（只在该终端生效，不写入文件）：
+
+```powershell
+$env:CLOUDBASE_ENV_ID = '<你的云环境 ID>'
+$env:CLOUDBASE_SECRET_ID = '<腾讯云 API 密钥 SecretId>'
+$env:CLOUDBASE_SECRET_KEY = '<腾讯云 API 密钥 SecretKey>'
+npm run init:cloud
+```
+
+- 凭证使用腾讯云 API 密钥（不是小程序 AppSecret），需要拥有该云环境的 CloudBase 管理权限；用完可在当前会话删除：`Remove-Item Env:\CLOUDBASE_ENV_ID, Env:\CLOUDBASE_SECRET_ID, Env:\CLOUDBASE_SECRET_KEY`。缺少任一变量时会给出中文错误提示，不会自动读取或写入任何凭证文件。
+- 脚本通过官方 `@cloudbase/manager-node` 创建 6 个集合 `meta`、`subjects`、`episodes`、`follows`、`users`、`pushLogs`，全部设为 `ADMINONLY`（仅云函数/管理员可读写）。
+- 自动创建 7 个升序非唯一索引：`subjects.isAiring`、`subjects.hasExactTime`、`episodes.subjectId`、`episodes.displayDateKey`、`episodes.hasExactTime`、`follows.openid`、`follows.remind`。`_id` 使用默认索引；其他字段由前面切片里的真实查询路径决定。
+- 脚本可重复运行：只创建缺失的集合与索引，已存在的集合、索引和数据都保留，不删除或清空任何东西。若 `miniprogram/config.js` 的环境 ID 或模板仍是占位，脚本会在成功初始化数据库后打印「还需要手动处理」的警告；占位模板不阻塞数据库初始化。
+- 本脚本的幂等、权限与索引契约已用假数据库驱动器在本地测试；真实云环境执行需由你在拥有权限的终端运行。执行后请到云开发控制台确认 6 个集合、7 个索引与数据库权限，第二次运行应显示「新建 0 个 / 已存在并保留」。
+
+### 3. 部署云函数与定时配置
+
+1. 右键 `cloudfunctions/api`，选择「上传并部署：云端安装依赖」。它提供握手、`getToday`、`getWeek`、`search`、`getDetail`、`getFollows`、`follow`、`unfollow`、`getQuota`、`recordSubscription` 与 `setReminder`；没有定时器。
+2. 右键 `cloudfunctions/syncAiring`，选择「上传并部署：云端安装依赖」，并上传 `cloudfunctions/syncAiring/config.json` 里的定时触发器（或在云开发控制台为 `syncAiring` 新建定时触发器，cron `0 0 4 * * * *`，按北京时间每日 04:00 触发）。部署后在云开发控制台用测试事件 `{}` 或 `{"action":"sync"}` 手动触发一次同步；成功时返回 `ok: true` 与 `summary`，也可以传 `{"action":"status"}` 只查状态。
+3. 右键 `cloudfunctions/pushReminders`，选择「上传并部署：云端安装依赖」，并上传 `cloudfunctions/pushReminders/config.json` 里的定时触发器（cron `0 */5 * * * * *`，即每 5 分钟）与云调用权限 `subscribeMessage.send`。部署后可用测试事件 `{}` 手动触发一次；返回的 `summary` 含 `plans`、`sent`、`failed`、`retryableFailed` 与 `skipped`，每次尝试都写入数据库 `pushLogs`。
+
+### 4. 在模拟器和真机上走一遍
+
+1. 打开「今日」页：应有今日放送列表（当天没有放送时为空态），并显示「数据更新于 …」；如果最近一次同步失败，列表仍会显示上次可用数据并出现错误提示。
+2. 打开「我的」页，点击「测试云端连接」：状态应变为「已连接」，并显示最近握手时间（北京时间）。
+3. 打开「日历」页：应显示本周周一至周日与今天高亮；切换上一周/下一周、点选某天后，列表与日期标题应同步更新。没有放送数据的周或日期显示空态，而不是报错。
+4. 在今日/日历/搜索结果中点击条目进入详情页（`pages/detail/index?id=…`）：应看到完整资料、单集、数据来源与「可能滞后或缺失」提示；再次进入优先读缓存，点「刷新资料」会传入 `refresh: true` 并重新抓取。
+5. 在详情页点收藏，回到「我的」页应看到「我的追番」及下一集信息；已完结番标为「已完结」且不显示下一集。打开「今日」或「日历」的「只看我追的」，列表只保留收藏番；取消收藏后该番从列表和筛选结果中消失。换一个微信用户（或清除本地登录态）应看不到上一位用户的收藏。
+6. 在详情页或「我的追番」中把某部连载番的提醒开关从关拨到开，应只弹一次订阅授权；接受后开关打开，「我的」页额度摘要的获得次数 +1、预计剩余次数随之增加；拒绝后开关保持关闭。点「续订提醒」再次授权也应只加 1 次。今日页、周日历与「我的追番」的条目会按同一套触发时刻显示「即将开播 / 已更新」站内标记，它不依赖授权或推送成功；额度为 0 或模板失效时，「我的」页额度区分别显示「提醒额度不足，点此续订」或「提醒已失效，点此续订」。
+7. 满足提醒条件、有额度且到达触发窗口时，由 `pushReminders` 推送；在 `pushLogs` 中查看每次尝试。真实收到订阅消息需要真机、真实模板、用户已授权且仍有额度，本地测试不调用微信接口。
 
 ### 订阅提醒模板配置
 
@@ -151,6 +183,46 @@ npm test
 - 模板 ID 或任一关键词仍为空、或关键词重复时，详情页与「我的」页会明确说明模板尚未配置，不会调用授权、不会加额度；`pushReminders` 会返回 `TEMPLATE_NOT_CONFIGURED` 并写可读日志，不发送空消息。本地测试不受影响。
 
 首次同步失败或尚未同步时，「今日」页会给出可读提示，不会崩溃或展示猜测的放送数据；再次触发 `syncAiring` 即可。如果还没配置云环境：仍可在模拟器中查看三 Tab 与双主题切换；握手与今日读取会给出可读的失败提示，不会崩溃。仓库不包含 AppSecret；不要把它写进代码、Issue 或提交。
+
+### 常见错误码与排查
+
+| 现象 / 错误码 | 含义与处理 |
+|---|---|
+| `npm run init:cloud` 提示缺少环境变量 | 当前终端没有设置 `CLOUDBASE_ENV_ID`、`CLOUDBASE_SECRET_ID`、`CLOUDBASE_SECRET_KEY` 中的一项或多项；按「一条命令初始化云数据库」设置后再运行。 |
+| 初始化提示鉴权/权限失败或找不到环境 | 检查 SecretId/SecretKey 是否属于同一腾讯云账号、是否拥有目标云环境的管理权限、环境 ID 是否拼写正确；不要把密钥贴到 Issue 或聊天里。 |
+| `UNKNOWN_ACTION`、`INTERNAL_ERROR` | 小程序调用到了旧版或没有部署成功的 `api`；重新「上传并部署：云端安装依赖」，并查看云函数日志。共享文件副本不一致时先按「目录结构」同步并运行 `npm test`。 |
+| `SYNC_FAILED` | Bangumi/AniList 请求失败或数据不可用；上次可用数据会保留。看 `meta/syncAiring` 的状态与 `syncAiring` 日志，稍后用手动事件 `{"action":"sync"}` 重试。 |
+| `SEARCH_UNAVAILABLE`、`DETAIL_UNAVAILABLE` | Bangumi 暂时不可用或请求超时；稍后重试，已在缓存里的资料与今天/周历数据不会被清空。`DETAIL_NOT_FOUND` 表示该条目在 Bangumi 不存在。 |
+| `UNAUTHENTICATED` | 云函数拿不到微信身份；确认是在真实小程序云开发环境里调用，而不是本地模拟事件缺少身份的场景。生产环境请从微信云函数上下文获取 openid。 |
+| `TEMPLATE_NOT_CONFIGURED`、`UNKNOWN_TEMPLATE` | 模板 ID 或三个字段关键词为空/重复，或小程序与云端配置不一致。按「订阅提醒模板配置」填写并同步副本、重新部署；模板未配置时不会发送、不会假装授权成功。 |
+| `43101` | 用户没有订阅授权或一次性授权已被消费。发送不扣额度，云函数会把该模板标为失效，之后不再自动尝试并写 `TEMPLATE_INVALID` 跳过记录；让用户点「续订提醒」重新授权，新的成功授权 +1 并清除失效状态。 |
+| `47003` 等模板/参数类错误（包括 40037、41030、43102、43107、45168、47002） | 检查模板 ID、模板关键词映射、字段长度（`thing` 20 字符）和页面路径；同一窗口不盲目重试，不扣额度，在 `pushLogs` 里查看 errorCode 修正后再试。 |
+| `TEMPLATE_INVALID`、`QUOTA_EMPTY` 跳过记录 | 前者按 `43101` 的续订流程恢复；后者说明额度不足，小程序仍展示站内「即将开播 / 已更新」标记并提示续订。 |
+
+### 隐私说明
+
+番历不要求手机号、位置、通讯录、相册或剪贴板权限，也不接入广告或第三方统计 SDK。为了提供追番、提醒开关与订阅消息，云端在你的云开发环境中保存：微信小程序用户标识 `openid`、收藏的番剧 ID 与提醒开关、按模板记录的订阅额度（成功授权次数与成功发送次数）、推送尝试日志（`openid`、模板、时间窗、消息摘要、结果与错误码），以及番剧缓存与同步状态。身份只由云函数上下文取得，不由小程序前端上报，也不用于向第三方出售或共享数据；数据存放在运营者自己的腾讯云开发环境中。
+
+上线前请在微信公众平台按实际收集的信息类型、用途、保存方式与联系方式填写并发布《小程序用户隐私保护指引》，在隐私政策/用户协议中说明追番与提醒数据的用途；用户取消收藏会清除该番的收藏与提醒记录。当前没有独立账号注销入口，如需处理额外的删除或查询请求，可由运营者在云开发控制台删除对应用户的数据。
+
+### 上线前清单（#12）
+
+- [ ] 完成小程序主体注册、认证（如平台要求）与**小程序备案**，确认服务类目可用于放送日历/追番工具。
+- [ ] 在微信公众平台填写并发布**隐私保护指引**，核对与本 README「隐私说明」及实际后台能力一致。
+- [ ] 完成**订阅消息模板申请**（一次性订阅），取得模板 ID 与 `name`、`episode`、`time` 三个关键词映射；同步 `shared/template-config.js`、`cloudfunctions/api/shared/template-config.js`、`cloudfunctions/pushReminders/shared/template-config.js` 与 `miniprogram/config.js`，然后重新部署 `api` 和 `pushReminders`。
+- [ ] 把 `project.config.json` 的 AppID 和 `miniprogram/config.js` 的云环境 ID 改成正式值；仓库和 Issue 中不得出现 AppSecret、SecretKey、`.env` 或 `project.private.config.json`。
+- [ ] 在正式云环境运行一次 `npm run init:cloud`，确认 6 个集合、7 个索引与 `ADMINONLY` 权限；再运行一次确认幂等（不重建、不清空已有数据）。
+- [ ] 部署 `api`、`syncAiring`、`pushReminders` 三个云函数与两个定时触发器（每日 04:00 同步、每 5 分钟推送），上传 `subscribeMessage.send` 权限，并手动触发同步成功。
+- [ ] 按「在模拟器和真机上走一遍」验收；在真机确认订阅消息真实送达、合并、跳转与额度扣减。
+- [ ] 运行 `npm test` 全部通过，并保留上线前的测试与真机验收记录。
+
+### 仍需你的真机验收（自动化边界）
+
+下面是本地自动化已覆盖与仍需真实环境确认的边界，交付时请按此验收：
+
+- **已在本地自动验证**：11 张切片的纯逻辑与处理器（假时钟、假仓储、假网络）、页面脚本与 WXML/CSS 契约、共享模块副本、两个定时配置和 `subscribeMessage.send` 权限；`scripts/init-cloud.js` 的集合/索引/权限、幂等与保留既有数据的行为（假数据库驱动器）；`npm test` 的完整回归。
+- **仍需你在真实环境验收**：用你的 AppID 导入并连接真实云环境；用真实腾讯云 API 密钥运行 `npm run init:cloud` 并查看控制台；真实部署三个云函数、两个定时触发器与权限；真实 Bangumi 同步与 AniList 补全（受上游数据与网络影响）；真实微信订阅授权弹窗（接受/拒绝）；真实**订阅消息送达**、单番与多番合并、15 分钟窗口去重、点击跳转 `pages/detail/index` 或 `pages/today/index`、成功才扣额度；以及 `43101` 失效后「提醒已失效，点此续订」与续订恢复。本地测试不调用真实微信接口，仓库也不包含你的密钥或 AppID。
+- **反馈方式**：在上述验收中发现问题，请到仓库 [Issues](https://github.com/beimiankang-lab/fanli/issues) 新建 Issue（可 @ `beimiankang-lab`），写明发生时间（北京时间）、页面/步骤、预期与实际结果、复现频率、相关错误码（如 `43101`、`47003`、`SYNC_FAILED`）和脱敏后的 `pushLogs`/`meta/syncAiring` 记录或截图。请勿发送 AppSecret、SecretKey、完整 `openid` 或他人的隐私数据。
 
 ## 目录结构
 
@@ -161,13 +233,15 @@ cloudfunctions/syncAiring/  Bangumi 同步与 AniList 精确时刻补全云函�
 cloudfunctions/pushReminders/  每 5 分钟推送云函数：handler.js 可测试处理器、index.js 薄入口、config.json 定时器与权限、package.json
 miniprogram/styles/   今日与周历共用的放送列表样式 airing-list.wxss
 shared/               纯逻辑单一来源：time.js（UTC+8 与周起算）、airing.js（规范化、今日与周历视图）、precision.js（AniList 匹配与精确时刻回填）、onsite-status.js（站内「即将开播 / 已更新」标记与触发时刻）、search.js（搜索摘要与缓存）、detail.js（详情规范化、合并与展示视图）、follows.js（收藏记录、下一集推导、我的追番与筛选）、reminders.js（订阅额度账本）、push-plan.js（推送候选、窗口与消息组装）、template-config.js（模板配置占位）
+scripts/init-cloud.js  npm run init:cloud 的唯一入口：幂等创建 6 个集合、ADMINONLY 权限与 7 个索引，并提示仍需手动填写的配置
 tests/                node:test 本地测试
 docs/spec.md          产品规格（唯一事实来源）
+package.json / package-lock.json  根脚本与初始化专用开发依赖 @cloudbase/manager-node@5.11.0；npm test 仍只用 Node 内置测试运行器
 ```
 
 `shared/` 下的 `time.js`、`airing.js`、`onsite-status.js` 会复制到 `cloudfunctions/api/shared/`、`cloudfunctions/syncAiring/shared/` 与 `cloudfunctions/pushReminders/shared/`；`precision.js` 只复制到 `cloudfunctions/syncAiring/shared/`；`search.js`、`detail.js` 复制到 `cloudfunctions/api/shared/`；`follows.js`、`reminders.js`、`template-config.js` 复制到 `cloudfunctions/api/shared/` 与 `cloudfunctions/pushReminders/shared/`；`push-plan.js` 只复制到 `cloudfunctions/pushReminders/shared/`。各云函数独立部署，修改后请同步对应副本；契约测试会拦截不一致。
 
-## 开始之前需要准备
+## 开始之前需要准备（真实环境）
 
 1. 注册个人主体小程序，取得 AppID（**不要把 AppSecret 发到 Issue、提交到仓库或发到聊天里**）。
 2. 安装微信开发者工具。

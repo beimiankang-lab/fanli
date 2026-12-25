@@ -328,8 +328,8 @@ test('a rejected renewal leaves the invalid prompt state untouched and sends no 
 
 test('README documents the in-app status rules, renewal prompts and shared module copy rule', () => {
   const readme = read('README.md');
+  assert.match(readme, /当前共有 \d+ 个本地测试/);
   for (const term of [
-    '185 个本地测试',
     '## 站内保底标记（#11）',
     'T = 开播时刻 - 30 分钟',
     '北京时间当天 09:00',

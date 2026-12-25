@@ -4,9 +4,13 @@
   "private": true,
   "description": "番历：日本连载番放送日历、追番与提醒（原生微信小程序 + 微信云开发）",
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "init:cloud": "node scripts/init-cloud.js"
   },
   "engines": {
     "node": ">=20"
+  },
+  "devDependencies": {
+    "@cloudbase/manager-node": "^5.11.0"
   }
 }
