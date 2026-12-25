@@ -36,7 +36,7 @@ function defaultRequestJson(url, options) {
 
     let request;
     try {
-      request = https.get(url, { headers: options.headers }, (response) => {
+      request = https.get(url, { headers: options.headers, family: 4 }, (response) => {
         const statusCode = response.statusCode || 0;
         if (statusCode < 200 || statusCode >= 300) {
           response.resume();

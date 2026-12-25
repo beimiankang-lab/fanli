@@ -5,41 +5,11 @@ const { createBangumiDataSource, defaultRequestJson } = require('../cloudfunctio
 const { createAnilistSource } = require('../cloudfunctions/syncAiring/anilist-source');
 const { parseAiringSnapshotDocument } = require('../shared/snapshot');
 
-const DEFAULT_BANGUMI_BASE_URLS = [
-  'https://api.agm.lat',
-  'https://bgmapi.anibt.net',
-  'https://api.bgm.tv'
-];
-const DEFAULT_BANGUMI_PROXY_URL = 'https://api.allorigins.win/raw?url={url}';
-const BANGUMI_PROXY_TIMEOUT_MS = 30000;
-
-function createProxyRequestJson(proxyTemplate) {
-  return (url, options) => {
-    const proxyUrl = proxyTemplate.replace('{url}', encodeURIComponent(url));
-    return defaultRequestJson(proxyUrl, Object.assign({}, options, { timeoutMs: BANGUMI_PROXY_TIMEOUT_MS }));
-  };
-}
+const DEFAULT_BANGUMI_BASE_URL = 'https://api.bgm.tv';
 
 function resolveBangumiAttempts() {
-  const explicit = String(process.env.BANGUMI_BASE_URL || '').trim();
-  if (explicit) {
-    return [{ label: explicit, baseUrl: explicit }];
-  }
-  const attempts = [];
-  const proxyTemplate = String(process.env.BANGUMI_PROXY_URL === undefined
-    ? DEFAULT_BANGUMI_PROXY_URL
-    : process.env.BANGUMI_PROXY_URL).trim();
-  if (proxyTemplate && proxyTemplate.indexOf('{url}') !== -1) {
-    attempts.push({
-      label: `代理 ${proxyTemplate} -> https://api.bgm.tv`,
-      baseUrl: 'https://api.bgm.tv',
-      requestJson: createProxyRequestJson(proxyTemplate)
-    });
-  }
-  DEFAULT_BANGUMI_BASE_URLS.forEach((baseUrl) => {
-    attempts.push({ label: baseUrl, baseUrl });
-  });
-  return attempts;
+  const baseUrl = String(process.env.BANGUMI_BASE_URL || DEFAULT_BANGUMI_BASE_URL).trim();
+  return [{ label: baseUrl, baseUrl }];
 }
 
 function readPrevious(filePath) {
@@ -97,11 +67,7 @@ async function main() {
     capturedSnapshot = null;
     const handler = createSyncAiringHandler({
       repository,
-      dataSource: createBangumiDataSource({
-        baseUrl: attempt.baseUrl,
-        requestJson: attempt.requestJson,
-        timeoutMs: attempt.requestJson ? BANGUMI_PROXY_TIMEOUT_MS : undefined
-      }),
+      dataSource: createBangumiDataSource({ baseUrl: attempt.baseUrl }),
       precisionSource: createAnilistSource(),
       now: () => new Date(),
       logger: console
@@ -113,7 +79,7 @@ async function main() {
     console.warn(`[build-snapshot] 上游不可用：${attempt.label}`, JSON.stringify(result && result.error));
   }
   if (!result || result.ok !== true || !capturedSnapshot) {
-    console.error('[build-snapshot] 所有 Bangumi 上游均失败；可通过 BANGUMI_PROXY_URL 或 BANGUMI_BASE_URL 指定可用上游后重试。');
+    console.error('[build-snapshot] Bangumi 上游不可用；可通过 BANGUMI_BASE_URL 指定兼容上游后重试。');
     process.exitCode = 1;
     return;
   }

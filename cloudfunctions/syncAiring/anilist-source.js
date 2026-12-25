@@ -61,6 +61,7 @@ function defaultRequestJson(url, options) {
         port: target.port || undefined,
         path: `${target.pathname}${target.search}`,
         method: 'POST',
+        family: 4,
         headers
       }, (response) => {
         const statusCode = response.statusCode || 0;
