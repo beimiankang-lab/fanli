@@ -1,4 +1,5 @@
 const { interpretDetailResult } = require('../../utils/detail-result');
+const { interpretFollowMutationResult } = require('../../utils/follows-result');
 
 const CLOUD_ERROR_MESSAGE = '详情暂时没有响应。请确认云环境 ID、api 与 syncAiring 已部署，然后重试。';
 const NOT_FOUND_MESSAGE = '没有找到这部番剧。';
@@ -22,6 +23,9 @@ Page({
     fromCache: false,
     subject: null,
     episodes: [],
+    isFollowed: false,
+    followBusy: false,
+    followMessage: '',
     errorMessage: '',
     noticeMessage: '',
     summaryText: '',
@@ -156,6 +160,9 @@ Page({
       fromCache: outcome.fromCache === true,
       subject,
       episodes,
+      isFollowed: outcome.isFollowed === true,
+      followBusy: false,
+      followMessage: '',
       errorMessage: '',
       noticeMessage: '',
       summaryText: makeSummaryPreview(summary),
@@ -252,6 +259,49 @@ Page({
       return;
     }
     this.loadDetail(true);
+  },
+
+  handleFollowToggle() {
+    if (this.data.status !== 'ready' || this.data.followBusy) {
+      return;
+    }
+    const subjectId = this._subjectId || this.data.subjectId;
+    if (!subjectId) {
+      return;
+    }
+    if (!wx.cloud || typeof wx.cloud.callFunction !== 'function') {
+      this.setData({ followMessage: '收藏状态暂时没有更新，请稍后重试。' });
+      return;
+    }
+    const shouldFollow = !this.data.isFollowed;
+    this.setData({ followBusy: true, followMessage: '' });
+    return wx.cloud.callFunction({
+      name: 'api',
+      data: { action: shouldFollow ? 'follow' : 'unfollow', subjectId }
+    }).then((response) => {
+      if ((this._subjectId || this.data.subjectId) !== subjectId) {
+        return;
+      }
+      const outcome = interpretFollowMutationResult(response && response.result);
+      if (!outcome.ok) {
+        this.setData({ followBusy: false, followMessage: outcome.message });
+        return;
+      }
+      this.setData({
+        isFollowed: outcome.followed,
+        followBusy: false,
+        followMessage: ''
+      });
+    }).catch((error) => {
+      if ((this._subjectId || this.data.subjectId) !== subjectId) {
+        return;
+      }
+      console.error('[detail] 更新收藏状态失败', error);
+      this.setData({
+        followBusy: false,
+        followMessage: '收藏状态暂时没有更新，请稍后重试。'
+      });
+    });
   },
 
   retryLoad() {

@@ -2,6 +2,7 @@ const cloud = require('wx-server-sdk');
 const { createApiHandler } = require('./handler');
 const { createBangumiSearchSource } = require('./bangumi-search-source');
 const { createBangumiDetailSource } = require('./bangumi-detail-source');
+const { makeFollowId } = require('./shared/follows');
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 
@@ -64,6 +65,10 @@ async function upsertDocument(collectionName, input) {
 }
 
 const api = createApiHandler({
+  getOpenid: () => {
+    const context = cloud.getWXContext() || {};
+    return context.OPENID || '';
+  },
   searchSource: createBangumiSearchSource(),
   detailSource: createBangumiDetailSource(),
   repository: {
@@ -109,6 +114,54 @@ const api = createApiHandler({
 
     async listEpisodesBySubjectId(subjectId) {
       return fetchAllPages(() => db.collection('episodes').where({ subjectId: String(subjectId) }));
+    },
+
+    async getFollow(openid, subjectId) {
+      try {
+        const result = await db.collection('follows').doc(makeFollowId(openid, subjectId)).get();
+        return result && result.data ? result.data : null;
+      } catch (error) {
+        if (isDocumentNotFound(error)) {
+          return null;
+        }
+        throw error;
+      }
+    },
+
+    async listFollowsByOpenid(openid) {
+      return fetchAllPages(() => db.collection('follows').where({ openid }));
+    },
+
+    async listFollowedSubjectIds(openid) {
+      const rows = await fetchAllPages(() => db.collection('follows').where({ openid }));
+      const ids = [];
+      const seen = new Set();
+      rows.forEach((row) => {
+        const subjectId = row && row.subjectId !== undefined && row.subjectId !== null
+          ? String(row.subjectId)
+          : '';
+        if (subjectId && !seen.has(subjectId)) {
+          seen.add(subjectId);
+          ids.push(subjectId);
+        }
+      });
+      return ids;
+    },
+
+    async saveFollow(record) {
+      await upsertDocument('follows', record);
+    },
+
+    async deleteFollow(openid, subjectId) {
+      try {
+        const result = await db.collection('follows').doc(makeFollowId(openid, subjectId)).remove();
+        return Number(result && result.stats && result.stats.removed) || 0;
+      } catch (error) {
+        if (isDocumentNotFound(error)) {
+          return 0;
+        }
+        throw error;
+      }
     },
 
     async upsertDetailSubject(subject) {

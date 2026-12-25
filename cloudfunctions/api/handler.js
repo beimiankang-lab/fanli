@@ -12,6 +12,11 @@ const {
   mergeDetailSubject,
   normalizeDetailBundle
 } = require('./shared/detail');
+const {
+  buildFollowItems,
+  createFollowRecord,
+  normalizeFollowedSubjectIds
+} = require('./shared/follows');
 
 const SERVICE_NAME = 'api';
 
@@ -33,6 +38,7 @@ function createApiHandler(options) {
   const repository = optionsObject.repository;
   const searchSource = optionsObject.searchSource;
   const detailSource = optionsObject.detailSource;
+  const getOpenid = optionsObject.getOpenid;
   const now = optionsObject.now || (() => new Date());
   const logger = optionsObject.logger || console;
 
@@ -47,6 +53,43 @@ function createApiHandler(options) {
       service: SERVICE_NAME,
       handshakeAt
     });
+  }
+
+  async function readContextOpenid() {
+    if (typeof getOpenid !== 'function') {
+      return '';
+    }
+    const raw = await getOpenid();
+    return typeof raw === 'string' ? raw.trim() : '';
+  }
+
+  async function readFollowedSubjectIds() {
+    if (
+      typeof getOpenid !== 'function' ||
+      typeof repository.listFollowedSubjectIds !== 'function'
+    ) {
+      return [];
+    }
+    const openid = await readContextOpenid();
+    if (!openid) {
+      return [];
+    }
+    const ids = await repository.listFollowedSubjectIds(openid);
+    return normalizeFollowedSubjectIds(ids);
+  }
+
+  async function readIsFollowed(subjectId) {
+    if (
+      typeof getOpenid !== 'function' ||
+      typeof repository.getFollow !== 'function'
+    ) {
+      return false;
+    }
+    const openid = await readContextOpenid();
+    if (!openid) {
+      return false;
+    }
+    return Boolean(await repository.getFollow(openid, subjectId));
   }
 
   async function getToday() {
@@ -79,7 +122,8 @@ function createApiHandler(options) {
     const sync = await repository.getSyncStatus();
     return success({
       ...view,
-      sync: presentSyncStatus(sync)
+      sync: presentSyncStatus(sync),
+      followedSubjectIds: await readFollowedSubjectIds()
     });
   }
 
@@ -133,7 +177,8 @@ function createApiHandler(options) {
     const sync = await repository.getSyncStatus();
     return success({
       ...view,
-      sync: presentSyncStatus(sync)
+      sync: presentSyncStatus(sync),
+      followedSubjectIds: await readFollowedSubjectIds()
     });
   }
 
@@ -205,12 +250,16 @@ function createApiHandler(options) {
     );
     const nowDate = now();
     if (hasDetailCache && !refresh) {
-      return success(buildDetailView({
+      const detailView = buildDetailView({
         subject: existingSubject,
         episodes: existingEpisodes,
         now: nowDate,
         fromCache: true
-      }));
+      });
+      return success({
+        ...detailView,
+        isFollowed: await readIsFollowed(subjectId)
+      });
     }
 
     if (!detailSource || typeof detailSource.fetchSubjectBundle !== 'function') {
@@ -245,12 +294,126 @@ function createApiHandler(options) {
     if (mergedEpisodes.length > 0) {
       await repository.upsertDetailEpisodes(subjectId, mergedEpisodes);
     }
-    return success(buildDetailView({
+    const detailView = buildDetailView({
       subject: mergedSubject,
       episodes: mergedEpisodes,
       now: nowDate,
       fromCache: false
-    }));
+    });
+    return success({
+      ...detailView,
+      isFollowed: await readIsFollowed(subjectId)
+    });
+  }
+
+  async function getFollows() {
+    if (
+      typeof repository.listFollowsByOpenid !== 'function' ||
+      typeof repository.getSubjectById !== 'function' ||
+      typeof repository.listEpisodesBySubjectId !== 'function'
+    ) {
+      throw new Error('repository does not support getFollows');
+    }
+    const openid = await readContextOpenid();
+    if (!openid) {
+      return failure('UNAUTHENTICATED', '无法识别微信身份，请稍后重试。');
+    }
+    const rawFollows = await repository.listFollowsByOpenid(openid);
+    const follows = (Array.isArray(rawFollows) ? rawFollows : [])
+      .filter((follow) => follow && typeof follow === 'object')
+      .map((follow) => ({ ...follow }));
+    const ids = [];
+    const seen = new Set();
+    follows.forEach((follow) => {
+      const subjectId = normalizeSubjectId(follow.subjectId);
+      if (subjectId && !seen.has(subjectId)) {
+        seen.add(subjectId);
+        ids.push(subjectId);
+      }
+    });
+    const subjects = [];
+    const episodesBySubjectId = {};
+    for (const subjectId of ids) {
+      const subject = await repository.getSubjectById(subjectId);
+      if (!subject) {
+        continue;
+      }
+      subjects.push(subject);
+      const episodes = await repository.listEpisodesBySubjectId(subjectId);
+      episodesBySubjectId[subjectId] = Array.isArray(episodes) ? episodes : [];
+    }
+    const items = buildFollowItems({
+      follows,
+      subjects,
+      episodesBySubjectId,
+      now: now()
+    });
+    return success({
+      items,
+      followedSubjectIds: items.map((item) => item.subjectId),
+      count: items.length
+    });
+  }
+
+  async function follow(event) {
+    if (
+      typeof repository.getSubjectById !== 'function' ||
+      typeof repository.getFollow !== 'function' ||
+      typeof repository.saveFollow !== 'function'
+    ) {
+      throw new Error('repository does not support follow');
+    }
+    const subjectId = normalizeSubjectId(event && event.subjectId);
+    if (!subjectId) {
+      return failure('INVALID_ARGUMENT', 'subjectId 需要是有效的番剧 ID。');
+    }
+    const openid = await readContextOpenid();
+    if (!openid) {
+      return failure('UNAUTHENTICATED', '无法识别微信身份，请稍后重试。');
+    }
+    const subject = await repository.getSubjectById(subjectId);
+    if (!subject) {
+      return failure('SUBJECT_NOT_FOUND', '没有找到这部番剧，请先同步或搜索后再收藏。');
+    }
+    const existing = await repository.getFollow(openid, subjectId);
+    if (existing) {
+      return success({
+        followed: true,
+        subjectId,
+        remind: existing.remind === true,
+        followedAt: existing.followedAt || '',
+        alreadyFollowed: true
+      });
+    }
+    const record = createFollowRecord({ openid, subjectId, now: now() });
+    await repository.saveFollow(record);
+    return success({
+      followed: true,
+      subjectId,
+      remind: false,
+      followedAt: record.followedAt,
+      alreadyFollowed: false
+    });
+  }
+
+  async function unfollow(event) {
+    if (typeof repository.deleteFollow !== 'function') {
+      throw new Error('repository does not support unfollow');
+    }
+    const subjectId = normalizeSubjectId(event && event.subjectId);
+    if (!subjectId) {
+      return failure('INVALID_ARGUMENT', 'subjectId 需要是有效的番剧 ID。');
+    }
+    const openid = await readContextOpenid();
+    if (!openid) {
+      return failure('UNAUTHENTICATED', '无法识别微信身份，请稍后重试。');
+    }
+    const removed = await repository.deleteFollow(openid, subjectId);
+    return success({
+      followed: false,
+      subjectId,
+      removed: Boolean(removed)
+    });
   }
 
   async function handle(event) {
@@ -271,6 +434,15 @@ function createApiHandler(options) {
       }
       if (action === 'getDetail') {
         return await getDetail(event);
+      }
+      if (action === 'getFollows') {
+        return await getFollows();
+      }
+      if (action === 'follow') {
+        return await follow(event);
+      }
+      if (action === 'unfollow') {
+        return await unfollow(event);
       }
       return failure('UNKNOWN_ACTION', '不支持的接口操作。');
     } catch (error) {

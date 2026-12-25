@@ -477,8 +477,7 @@ test('README documents the detail action, cache behaviour, refresh, entry point 
     '刷新资料',
     '数据来源',
     '具体时刻未定',
-    'shared/detail.js',
-    '118 个本地测试'
+    'shared/detail.js'
   ]) {
     assert.ok(readme.includes(term), `README is missing detail documentation: ${term}`);
   }

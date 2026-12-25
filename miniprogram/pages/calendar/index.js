@@ -1,4 +1,9 @@
 const { interpretWeekResult, describeEmptySelection } = require('../../utils/calendar-result');
+const {
+  describeAiringFilter,
+  filterWeekDays,
+  normalizeFollowedSubjectIds
+} = require('../../utils/follows-result');
 
 const CLOUD_ERROR_MESSAGE = '未能连接云端获取周日历。请确认云环境 ID、api 与 syncAiring 已部署，然后重试。';
 
@@ -27,6 +32,9 @@ Page({
     selectedItems: [],
     weekRangeLabel: '',
     weekCount: 0,
+    followedOnly: false,
+    hasFollows: false,
+    filterDescription: '',
     todayKey: '',
     isCurrentWeek: false,
     syncState: 'never',
@@ -84,19 +92,43 @@ Page({
   },
 
   applyWeek(outcome, selectedIndex) {
-    const empty = describeEmptySelection(outcome, outcome.days[selectedIndex]);
-    const day = outcome.days[selectedIndex];
+    this._allWeek = outcome;
+    this._followedIds = normalizeFollowedSubjectIds(outcome.followedSubjectIds);
+    this.renderWeek(selectedIndex, this.data.followedOnly === true);
+  },
+
+  renderWeek(selectedIndex, followedOnly) {
+    const outcome = this._allWeek;
+    if (!outcome) {
+      return;
+    }
+    const filteredOnly = followedOnly === true;
+    const followedIds = Array.isArray(this._followedIds) ? this._followedIds : [];
+    const hasFollows = followedIds.length > 0;
+    const days = filterWeekDays(outcome.days, followedIds, filteredOnly);
+    const totalCount = days.reduce((sum, day) => sum + day.count, 0);
+    const index = clampIndex(selectedIndex, days);
+    const day = days[index];
+    const empty = describeEmptySelection({
+      totalCount,
+      syncState: outcome.syncState,
+      followedOnly: filteredOnly,
+      hasFollows
+    }, day);
     this.setData({
       status: 'ready',
-      days: outcome.days,
-      selectedIndex,
+      days,
+      selectedIndex: index,
       selectedDateKey: day.dateKey,
       selectedWeekdayLabel: day.weekdayLabel,
       selectedDateLabel: day.dateLabel,
       selectedCount: day.count,
       selectedItems: day.items,
       weekRangeLabel: outcome.rangeLabel,
-      weekCount: outcome.totalCount,
+      weekCount: totalCount,
+      followedOnly: filteredOnly,
+      hasFollows,
+      filterDescription: describeAiringFilter(filteredOnly, hasFollows),
       todayKey: outcome.todayKey,
       isCurrentWeek: outcome.isCurrentWeek,
       syncState: outcome.syncState,
@@ -114,11 +146,15 @@ Page({
     if (requestId !== undefined && requestId !== this._requestId) {
       return;
     }
+    this._allWeek = null;
+    this._followedIds = [];
     this.setData({
       status: 'error',
       days: [],
       selectedCount: 0,
       selectedItems: [],
+      hasFollows: false,
+      filterDescription: '',
       syncNotice: '',
       errorMessage: message
     });
@@ -126,6 +162,20 @@ Page({
 
   retryLoad() {
     this.loadWeek(this._lastRequest || {});
+  },
+
+  toggleFollowedOnly() {
+    if (this.data.status !== 'ready' || !this._allWeek) {
+      return;
+    }
+    this.renderWeek(this.data.selectedIndex, !this.data.followedOnly);
+  },
+
+  clearFollowedOnly() {
+    if (this.data.status !== 'ready' || !this._allWeek || !this.data.followedOnly) {
+      return;
+    }
+    this.renderWeek(this.data.selectedIndex, false);
   },
 
   handlePrevWeek() {
@@ -162,7 +212,9 @@ Page({
     const day = this.data.days[index];
     const empty = describeEmptySelection({
       totalCount: this.data.weekCount,
-      syncState: this.data.syncState
+      syncState: this.data.syncState,
+      followedOnly: this.data.followedOnly,
+      hasFollows: this.data.hasFollows
     }, day);
     this.setData({
       selectedIndex: index,

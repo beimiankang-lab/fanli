@@ -17,6 +17,64 @@
   </view>
 
   <view class="card card-gap">
+    <view class="follows-head">
+      <text class="section-title">我的追番</text>
+      <text class="follows-count" wx:if="{{followsStatus === 'ready'}}">{{followsCount}} 部</text>
+    </view>
+
+    <view wx:if="{{followsStatus === 'loading'}}">
+      <view class="follows-skeleton"></view>
+      <view class="follows-skeleton"></view>
+      <view class="follows-skeleton"></view>
+      <text class="body-copy follows-hint">正在读取你的追番…</text>
+    </view>
+
+    <view wx:elif="{{followsStatus === 'error'}}">
+      <text class="body-copy">{{followsMessage}}</text>
+      <button class="btn btn-secondary follows-action-btn" hover-class="is-pressed" bindtap="retryFollows">重新加载追番</button>
+    </view>
+
+    <view wx:elif="{{followsCount === 0}}">
+      <text class="body-copy">还没有收藏任何番。在搜索页找到想追的番，进入详情就能收藏。</text>
+      <button class="btn btn-primary follows-action-btn" hover-class="is-pressed" bindtap="goSearch">去搜索想追的番</button>
+    </view>
+
+    <block wx:else>
+      <view
+        class="follow-row {{index === followsItems.length - 1 ? 'follow-row-last' : ''}}"
+        wx:for="{{followsItems}}"
+        wx:key="subjectId"
+        data-subject-id="{{item.subjectId}}"
+        bindtap="goDetail"
+        hover-class="follow-row-pressed"
+      >
+        <image class="follow-cover" wx:if="{{item.coverUrl}}" src="{{item.coverUrl}}" mode="aspectFill" aria-label="{{item.displayName}}封面"></image>
+        <view class="follow-cover follow-cover-empty" wx:else>
+          <text class="follow-cover-placeholder">番</text>
+        </view>
+        <view class="follow-main">
+          <view class="follow-title-row">
+            <text class="follow-name">{{item.displayName}}</text>
+            <text class="follow-status {{item.isEnded ? 'follow-status-ended' : 'follow-status-airing'}}">{{item.statusLabel}}</text>
+          </view>
+          <text class="follow-original" wx:if="{{item.originalName}}">{{item.originalName}}</text>
+          <text class="follow-next {{item.isEnded ? 'follow-next-ended' : ''}}">{{item.nextEpisodeText}}</text>
+        </view>
+        <button
+          class="follow-unfollow"
+          data-subject-id="{{item.subjectId}}"
+          catchtap="handleUnfollow"
+          hover-class="is-pressed"
+          loading="{{unfollowBusyId === item.subjectId}}"
+          disabled="{{unfollowBusyId !== ''}}"
+        >{{unfollowBusyId === item.subjectId ? '处理中' : '取消收藏'}}</button>
+      </view>
+      <text class="follows-message" wx:if="{{unfollowMessage}}">{{unfollowMessage}}</text>
+      <button class="btn btn-secondary follows-action-btn" hover-class="is-pressed" bindtap="goSearch">再去找一部</button>
+    </block>
+  </view>
+
+  <view class="card card-gap">
     <text class="section-title">数据来源</text>
     <view class="source-list">
       <view class="source-row">

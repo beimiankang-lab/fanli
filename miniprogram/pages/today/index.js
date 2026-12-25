@@ -1,6 +1,10 @@
 const config = require('../../config');
 const { formatBeijingDateLabel } = require('../../utils/beijing-time');
 const { interpretTodayResult } = require('../../utils/today-result');
+const {
+  describeAiringFilter,
+  filterAiringRows
+} = require('../../utils/follows-result');
 
 const CLOUD_ERROR_MESSAGE = '未能连接云端获取今日放送。请确认云环境 ID、api 与 syncAiring 已部署，然后重试。';
 
@@ -11,6 +15,9 @@ Page({
     status: 'loading',
     items: [],
     count: 0,
+    followedOnly: false,
+    hasFollows: false,
+    filterDescription: '',
     syncState: 'never',
     syncLabel: '',
     syncNotice: '',
@@ -43,11 +50,19 @@ Page({
         this.showError(outcome.message);
         return;
       }
+      this._allItems = outcome.items.slice();
+      this._followedIds = outcome.followedSubjectIds.slice();
+      const followedOnly = this.data.followedOnly === true;
+      const hasFollows = this._followedIds.length > 0;
+      const items = filterAiringRows(this._allItems, this._followedIds, followedOnly);
       this.setData({
         status: 'ready',
         dateLabel: outcome.dateLabel || dateLabel,
-        items: outcome.items,
-        count: outcome.count,
+        items,
+        count: items.length,
+        followedOnly,
+        hasFollows,
+        filterDescription: describeAiringFilter(followedOnly, hasFollows),
         syncState: outcome.syncState,
         syncLabel: outcome.syncLabel,
         syncNotice: outcome.syncNotice,
@@ -60,10 +75,14 @@ Page({
   },
 
   showError(message) {
+    this._allItems = [];
+    this._followedIds = [];
     this.setData({
       status: 'error',
       items: [],
       count: 0,
+      hasFollows: false,
+      filterDescription: '',
       syncNotice: '',
       errorMessage: message
     });
@@ -71,6 +90,35 @@ Page({
 
   retryLoad() {
     this.loadToday();
+  },
+
+  applyVisibleItems(followedOnly) {
+    const allItems = Array.isArray(this._allItems) ? this._allItems : [];
+    const followedIds = Array.isArray(this._followedIds) ? this._followedIds : [];
+    const filteredOnly = followedOnly === true;
+    const hasFollows = followedIds.length > 0;
+    const items = filterAiringRows(allItems, followedIds, filteredOnly);
+    this.setData({
+      followedOnly: filteredOnly,
+      hasFollows,
+      filterDescription: describeAiringFilter(filteredOnly, hasFollows),
+      items,
+      count: items.length
+    });
+  },
+
+  toggleFollowedOnly() {
+    if (this.data.status !== 'ready') {
+      return;
+    }
+    this.applyVisibleItems(!this.data.followedOnly);
+  },
+
+  clearFollowedOnly() {
+    if (this.data.status !== 'ready' || !this.data.followedOnly) {
+      return;
+    }
+    this.applyVisibleItems(false);
   },
 
   goCalendar() {

@@ -158,6 +158,7 @@ function interpretSuccess(data) {
   return {
     ok: true,
     fromCache: data.fromCache === true,
+    isFollowed: data.isFollowed === true,
     subject: sanitizeSubject(data.subject),
     episodes: data.episodes.filter((episode) => episode && typeof episode === 'object').map(sanitizeEpisode)
   };

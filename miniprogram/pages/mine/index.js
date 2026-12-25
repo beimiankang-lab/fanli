@@ -1,5 +1,10 @@
 const config = require('../../config');
 const { interpretHandshakeResult } = require('../../utils/handshake-result');
+const {
+  FALLBACK_MUTATION_MESSAGE,
+  interpretFollowsResult,
+  interpretFollowMutationResult
+} = require('../../utils/follows-result');
 
 const CLOUD_VIEWS = {
   idle: {
@@ -38,9 +43,138 @@ function cloudView(status, extra) {
 
 Page({
   data: Object.assign(
-    { brand: config.brand },
+    {
+      brand: config.brand,
+      followsStatus: 'loading',
+      followsItems: [],
+      followsCount: 0,
+      followsMessage: '',
+      unfollowBusyId: '',
+      unfollowMessage: ''
+    },
     cloudView('idle')
   ),
+
+  onShow() {
+    this.loadFollows();
+  },
+
+  loadFollows() {
+    const requestId = (this._followsRequestId || 0) + 1;
+    this._followsRequestId = requestId;
+    this.setData({
+      followsStatus: 'loading',
+      followsMessage: '',
+      unfollowBusyId: '',
+      unfollowMessage: ''
+    });
+
+    if (!wx.cloud) {
+      this.showFollowsError('当前微信版本不支持云开发，请升级微信或开发者工具。');
+      return;
+    }
+
+    wx.cloud.callFunction({
+      name: 'api',
+      data: { action: 'getFollows' }
+    }).then((res) => {
+      if (requestId !== this._followsRequestId) {
+        return;
+      }
+      const outcome = interpretFollowsResult(res && res.result);
+      if (!outcome.ok) {
+        this.showFollowsError(outcome.message);
+        return;
+      }
+      this.setData({
+        followsStatus: 'ready',
+        followsItems: outcome.items,
+        followsCount: outcome.count,
+        followsMessage: ''
+      });
+    }).catch((error) => {
+      if (requestId !== this._followsRequestId) {
+        return;
+      }
+      console.error('[fanli] 读取追番失败', error);
+      this.showFollowsError('追番列表暂时没有响应，请确认云环境 ID 与 api 已部署，然后重试。');
+    });
+  },
+
+  showFollowsError(message) {
+    this.setData({
+      followsStatus: 'error',
+      followsItems: [],
+      followsCount: 0,
+      followsMessage: message
+    });
+  },
+
+  retryFollows() {
+    this.loadFollows();
+  },
+
+  goSearch() {
+    wx.navigateTo({ url: '/pages/search/index' });
+  },
+
+  goDetail(event) {
+    const subjectId = event && event.currentTarget && event.currentTarget.dataset
+      ? event.currentTarget.dataset.subjectId
+      : '';
+    if (!subjectId) {
+      return;
+    }
+    wx.navigateTo({ url: `/pages/detail/index?id=${encodeURIComponent(subjectId)}` });
+  },
+
+  handleUnfollow(event) {
+    const subjectId = event && event.currentTarget && event.currentTarget.dataset
+      ? event.currentTarget.dataset.subjectId
+      : '';
+    if (!subjectId || this.data.unfollowBusyId) {
+      return;
+    }
+    if (!wx.cloud) {
+      this.setData({ unfollowMessage: '当前微信版本不支持云开发，请升级微信或开发者工具。' });
+      return;
+    }
+
+    const requestId = this._followsRequestId || 0;
+    this.setData({ unfollowBusyId: subjectId, unfollowMessage: '' });
+    wx.cloud.callFunction({
+      name: 'api',
+      data: { action: 'unfollow', subjectId }
+    }).then((res) => {
+      if (requestId !== this._followsRequestId) {
+        return;
+      }
+      const outcome = interpretFollowMutationResult(res && res.result);
+      if (!outcome.ok || outcome.followed) {
+        this.setData({
+          unfollowBusyId: '',
+          unfollowMessage: outcome.ok ? FALLBACK_MUTATION_MESSAGE : outcome.message
+        });
+        return;
+      }
+      const followsItems = this.data.followsItems.filter((item) => item.subjectId !== subjectId);
+      this.setData({
+        followsItems,
+        followsCount: followsItems.length,
+        unfollowBusyId: '',
+        unfollowMessage: ''
+      });
+    }).catch((error) => {
+      if (requestId !== this._followsRequestId) {
+        return;
+      }
+      console.error('[fanli] 取消收藏失败', error);
+      this.setData({
+        unfollowBusyId: '',
+        unfollowMessage: '暂时没能取消收藏，请稍后重试。'
+      });
+    });
+  },
 
   onCloudHandshake() {
     if (this.data.isLoading) {

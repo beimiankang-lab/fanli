@@ -1,4 +1,5 @@
 const { normalizeAiringItem, presentSync } = require('./airing-view');
+const { normalizeFollowedSubjectIds } = require('./follows-result');
 
 const DEFAULT_ERROR_MESSAGE = '没能获取这一周的放送安排，请稍后重试。';
 
@@ -61,6 +62,7 @@ function interpretWeekResult(result) {
     rangeLabel: textOrEmpty(data.rangeLabel) || '本周',
     days,
     totalCount,
+    followedSubjectIds: normalizeFollowedSubjectIds(data.followedSubjectIds),
     isCurrentWeek: Boolean(todayKey) && todayKey >= weekStart && todayKey <= weekEnd,
     ...sync
   };
@@ -71,6 +73,24 @@ function describeEmptySelection(outcome, day) {
     return { title: '', copy: '' };
   }
   const totalCount = outcome && Number.isFinite(outcome.totalCount) ? outcome.totalCount : 0;
+  if (outcome && outcome.followedOnly === true) {
+    if (!outcome.hasFollows) {
+      return {
+        title: '还没有追的番',
+        copy: '你还没有收藏任何番剧。可以关闭“只看我追的”查看全部，或去搜索找到想追的番。'
+      };
+    }
+    if (totalCount === 0) {
+      return {
+        title: '这一周没有你追的番',
+        copy: '已收藏的番这一周没有放送上新。可以切换到其他周，或关闭“只看我追的”查看全部连载番。'
+      };
+    }
+    return {
+      title: '这一天没有你追的番',
+      copy: '可以点选其他日期，或关闭“只看我追的”查看全部连载番。'
+    };
+  }
   if (totalCount === 0) {
     if (outcome && outcome.syncState === 'never') {
       return {

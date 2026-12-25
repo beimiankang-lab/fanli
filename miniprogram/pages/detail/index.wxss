@@ -469,3 +469,26 @@
 .detail-refresh-btn {
   margin-top: 0;
 }
+
+.detail-follow-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+}
+
+.detail-follow-btn {
+  width: 100%;
+}
+
+.detail-follow-hint {
+  display: block;
+  padding: 0 8rpx;
+  color: var(--color-text-secondary);
+  font-size: 24rpx;
+  line-height: 1.55;
+}
+
+.detail-follow-notice {
+  margin-top: 0;
+  margin-bottom: 0;
+}

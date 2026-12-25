@@ -51,7 +51,7 @@ test('calendar and Today share one airing-list stylesheet and one client normali
   }
 });
 
-test('calendar page never calls a third-party API or reads detail pages, and month/follow filtering stay out of scope', () => {
+test('calendar page never calls a third-party API or reads detail pages, and month view stays out of scope', () => {
   for (const relativePath of [
     'miniprogram/pages/calendar/index.js',
     'miniprogram/pages/calendar/index.wxml',
@@ -62,5 +62,9 @@ test('calendar page never calls a third-party API or reads detail pages, and mon
     assert.equal(/api\.bgm\.tv|https:\/\/api\.bgm|\bhttps\.request\b|wx\.request\b/.test(source), false, `${relativePath} must not call third-party APIs`);
   }
   const js = read('miniprogram/pages/calendar/index.js');
-  assert.equal(/getSubjectDetail|getDetail|follow|Follow/.test(js), false);
+  assert.equal(/getSubjectDetail|getDetail/.test(js), false);
+  assert.match(js, /filterWeekDays/);
+  assert.match(js, /describeAiringFilter/);
+  assert.match(read('miniprogram/pages/calendar/index.wxml'), /只看我追的/);
+  assert.match(read('miniprogram/pages/calendar/index.wxml'), /bindtap="toggleFollowedOnly"/);
 });

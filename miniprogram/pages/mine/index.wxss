@@ -75,6 +75,165 @@
   margin-top: 28rpx;
 }
 
+.follows-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin-bottom: 12rpx;
+}
+
+.follows-count {
+  flex-shrink: 0;
+  color: var(--color-text-secondary);
+  font-size: 24rpx;
+  line-height: 1.5;
+}
+
+.follows-skeleton {
+  height: 144rpx;
+  margin-top: 18rpx;
+  border-radius: 22rpx;
+  background-color: var(--color-surface-soft);
+}
+
+.follows-hint {
+  margin-top: 18rpx;
+  margin-bottom: 0;
+}
+
+.follow-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 20rpx;
+  padding: 24rpx 0;
+  border-bottom: 2rpx solid var(--color-border);
+}
+
+.follow-row-last {
+  padding-bottom: 4rpx;
+  border-bottom: none;
+}
+
+.follow-row-pressed {
+  opacity: 0.72;
+}
+
+.follow-cover {
+  flex-shrink: 0;
+  width: 104rpx;
+  height: 140rpx;
+  border-radius: 16rpx;
+  background-color: var(--color-surface-soft);
+}
+
+.follow-cover-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.follow-cover-placeholder {
+  color: var(--color-text-secondary);
+  font-size: 34rpx;
+  font-weight: 600;
+}
+
+.follow-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.follow-title-row {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 10rpx;
+}
+
+.follow-name {
+  color: var(--color-text);
+  font-size: 30rpx;
+  font-weight: 600;
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.follow-status {
+  flex-shrink: 0;
+  margin-top: 4rpx;
+  padding: 2rpx 12rpx;
+  border-radius: 99rpx;
+  font-size: 20rpx;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.follow-status-airing {
+  background-color: var(--color-primary-soft);
+  color: var(--color-primary-strong);
+}
+
+.follow-status-ended {
+  background-color: var(--color-surface-soft);
+  color: var(--color-text-secondary);
+}
+
+.follow-original {
+  display: block;
+  margin-top: 4rpx;
+  color: var(--color-text-secondary);
+  font-size: 24rpx;
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+.follow-next {
+  display: block;
+  margin-top: 10rpx;
+  color: var(--color-primary-strong);
+  font-size: 24rpx;
+  font-weight: 600;
+  line-height: 1.55;
+}
+
+.follow-next-ended {
+  color: var(--color-text-secondary);
+  font-weight: 400;
+}
+
+.follow-unfollow {
+  flex-shrink: 0;
+  align-self: center;
+  width: auto;
+  min-height: 56rpx;
+  margin: 0;
+  padding: 0 16rpx;
+  border: 2rpx solid var(--color-border);
+  border-radius: 99rpx;
+  background-color: transparent;
+  color: var(--color-text-secondary);
+  font-size: 22rpx;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.follow-unfollow::after {
+  border: none;
+}
+
+.follows-action-btn {
+  margin-top: 24rpx;
+}
+
+.follows-message {
+  display: block;
+  margin-top: 18rpx;
+  color: var(--color-danger-text);
+  font-size: 24rpx;
+  line-height: 1.6;
+}
+
 .source-list {
   margin-top: 8rpx;
 }

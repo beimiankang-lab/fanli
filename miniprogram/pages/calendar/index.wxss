@@ -204,3 +204,11 @@
 .day-empty {
   padding-top: 12rpx;
 }
+
+.day-empty-btn {
+  margin-top: 24rpx;
+}
+
+.day-empty-btn + .day-empty-btn {
+  margin-top: 16rpx;
+}
