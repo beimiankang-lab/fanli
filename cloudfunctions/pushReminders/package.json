@@ -1,0 +1,10 @@
+{
+  "name": "fanli-push-reminders",
+  "version": "0.1.0",
+  "private": true,
+  "description": "番历 pushReminders 云函数：每 5 分钟合并发送已开启提醒的订阅消息",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~4.0.3"
+  }
+}

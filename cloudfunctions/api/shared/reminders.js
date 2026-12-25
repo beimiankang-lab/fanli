@@ -40,10 +40,14 @@ function toIsoDate(value) {
 
 function normalizeLedgerEntry(raw) {
   const source = raw && typeof raw === 'object' ? raw : {};
-  return {
+  const entry = {
     granted: nonNegativeInteger(source.granted),
     consumed: nonNegativeInteger(source.consumed)
   };
+  if (source.invalid === true) {
+    entry.invalid = true;
+  }
+  return entry;
 }
 
 function normalizeUserRecord(raw, openid) {
@@ -75,11 +79,13 @@ function getTemplateQuota(user, templateId) {
   const entry = id && Object.prototype.hasOwnProperty.call(normalizedUser.templates, id)
     ? normalizedUser.templates[id]
     : { granted: 0, consumed: 0 };
+  const invalid = entry.invalid === true;
   return {
     templateId: id,
     granted: entry.granted,
     consumed: entry.consumed,
-    remaining: Math.max(0, entry.granted - entry.consumed)
+    remaining: invalid ? 0 : Math.max(0, entry.granted - entry.consumed),
+    ...(invalid ? { invalid: true } : {})
   };
 }
 
@@ -136,10 +142,10 @@ function applyAuthorization(user, options) {
   const entry = Object.prototype.hasOwnProperty.call(current.templates, templateId)
     ? current.templates[templateId]
     : { granted: 0, consumed: 0 };
-  const nextEntry = {
-    granted: entry.granted + 1,
-    consumed: entry.consumed
-  };
+  // 用户重新授权后旧额度不再可信（例如 43101 失效过），只恢复这一次新授权的额度。
+  const nextEntry = entry.invalid === true
+    ? { granted: entry.granted + 1, consumed: Math.max(entry.consumed, entry.granted) }
+    : { granted: entry.granted + 1, consumed: entry.consumed };
   const nextUser = {
     ...current,
     updatedAt: nowIso,
@@ -207,9 +213,50 @@ function recordConsumption(user, options) {
   };
 }
 
+/**
+ * 把某个模板标记为失效（例如发送返回 43101 用户无授权）。
+ * 不改 granted / consumed，但剩余额度视为 0，并保留 invalid 标记供续订与界面提示。
+ */
+function invalidateTemplate(user, options) {
+  const source = options || {};
+  const openid = assertOpenid(source.openid);
+  const templateId = normalizeTemplateId(source.templateId);
+  if (!templateId) {
+    throw new TypeError('invalidateTemplate requires templateId');
+  }
+  const existingOwner = user && typeof user === 'object' ? textOrEmpty(user.openid) : '';
+  if (existingOwner && existingOwner !== openid) {
+    throw new TypeError('reminder ledger user does not belong to openid');
+  }
+  const nowIso = toIsoDate(source.now);
+  if (!nowIso) {
+    throw new TypeError('invalidateTemplate requires a valid now value');
+  }
+  const current = prepareUser(user, openid, nowIso);
+  const previous = Object.prototype.hasOwnProperty.call(current.templates, templateId)
+    ? current.templates[templateId]
+    : { granted: 0, consumed: 0 };
+  const nextEntry = { ...previous, invalid: true };
+  const nextUser = {
+    ...current,
+    updatedAt: nowIso,
+    templates: {
+      ...current.templates,
+      [templateId]: nextEntry
+    }
+  };
+  return {
+    invalidated: true,
+    changed: true,
+    user: nextUser,
+    quota: getTemplateQuota(nextUser, templateId)
+  };
+}
+
 module.exports = {
   applyAuthorization,
   getTemplateQuota,
+  invalidateTemplate,
   normalizeTemplateId,
   normalizeUserRecord,
   recordConsumption

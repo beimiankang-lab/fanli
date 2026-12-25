@@ -341,7 +341,9 @@ module.exports = {
   filterAiringItems,
   filterWeekView,
   makeFollowId,
+  makeEpisodeLabel,
   normalizeFollowedSubjectIds: normalizeSubjectIds,
   normalizeSubjectId,
-  presentFollowItem
+  presentFollowItem,
+  resolveAiringStatus
 };
