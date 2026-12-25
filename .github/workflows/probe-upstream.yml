@@ -1,0 +1,19 @@
+name: Probe upstream details
+
+on:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Probe direct, IPv4/IPv6 and POST
+        run: |
+          echo '--- getent'; getent ahosts api.bgm.tv | head -5
+          echo '--- curl4 official'; curl -4 -sS -L --connect-timeout 10 --max-time 25 -o /tmp/b1 -w '%{http_code} %{time_total}s %{size_download}B\n' https://api.bgm.tv/calendar || true; head -c 60 /tmp/b1 || true; echo
+          echo '--- curl6 official'; curl -6 -sS -L --connect-timeout 10 --max-time 15 -o /tmp/b2 -w '%{http_code} %{time_total}s %{size_download}B\n' https://api.bgm.tv/calendar || true
+          echo '--- curl4 detail'; curl -4 -sS -L --connect-timeout 10 --max-time 25 -o /tmp/b3 -w '%{http_code} %{time_total}s %{size_download}B\n' https://api.bgm.tv/v0/subjects/505550 || true; head -c 80 /tmp/b3 || true; echo
+          echo '--- curl4 mirror'; curl -4 -sS -L --connect-timeout 10 --max-time 20 -o /tmp/b4 -w '%{http_code} %{time_total}s %{size_download}B\n' https://api.agm.lat/calendar || true
+          echo '--- allorigins 1'; curl -sS -L --connect-timeout 10 --max-time 30 -o /tmp/b5 -w '%{http_code} %{time_total}s %{size_download}B\n' 'https://api.allorigins.win/raw?url=https%3A%2F%2Fapi.bgm.tv%2Fcalendar' || true; head -c 60 /tmp/b5 || true; echo
+          echo '--- allorigins 2'; curl -sS -L --connect-timeout 10 --max-time 30 -o /tmp/b6 -w '%{http_code} %{time_total}s %{size_download}B\n' 'https://api.allorigins.win/raw?url=https%3A%2F%2Fapi.bgm.tv%2Fcalendar' || true; head -c 60 /tmp/b6 || true; echo
+          echo '--- anilist POST'; curl -sS -L --max-time 20 -X POST 'https://graphql.anilist.co' -H 'Content-Type: application/json' --data '{"query":"{Media(idMal:59415){id title{romaji} episodes airingSchedule(perPage:3){nodes{episode airingAt}}}}"}' -o /tmp/b7 -w '%{http_code} %{time_total}s %{size_download}B\n' || true; head -c 500 /tmp/b7 || true; echo
