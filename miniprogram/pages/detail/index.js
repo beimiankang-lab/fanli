@@ -1,10 +1,28 @@
+const config = require('../../config');
 const { interpretDetailResult } = require('../../utils/detail-result');
 const { interpretFollowMutationResult } = require('../../utils/follows-result');
+const {
+  FALLBACK_AUTHORIZATION_MESSAGE,
+  FALLBACK_REMINDER_MESSAGE,
+  getConfiguredTemplateId,
+  interpretAuthorizationResult,
+  interpretReminderMutationResult,
+  requestTemplateAuthorization
+} = require('../../utils/reminder-result');
 
 const CLOUD_ERROR_MESSAGE = '详情暂时没有响应。请确认云环境 ID、api 与 syncAiring 已部署，然后重试。';
 const NOT_FOUND_MESSAGE = '没有找到这部番剧。';
 const PREVIEW_COUNT = 6;
 const SUMMARY_PREVIEW_LENGTH = 160;
+
+function callSetReminder(subjectId, remind) {
+  return Promise.resolve()
+    .then(() => wx.cloud.callFunction({
+      name: 'api',
+      data: { action: 'setReminder', subjectId, remind }
+    }))
+    .then((response) => interpretReminderMutationResult(response && response.result));
+}
 
 function makeSummaryPreview(summary) {
   const text = typeof summary === 'string' ? summary : '';
@@ -26,6 +44,10 @@ Page({
     isFollowed: false,
     followBusy: false,
     followMessage: '',
+    reminderAvailable: false,
+    remind: false,
+    reminderBusy: false,
+    reminderMessage: '',
     errorMessage: '',
     noticeMessage: '',
     summaryText: '',
@@ -163,6 +185,10 @@ Page({
       isFollowed: outcome.isFollowed === true,
       followBusy: false,
       followMessage: '',
+      reminderAvailable: outcome.reminderAvailable === true,
+      remind: outcome.remind === true,
+      reminderBusy: false,
+      reminderMessage: '',
       errorMessage: '',
       noticeMessage: '',
       summaryText: makeSummaryPreview(summary),
@@ -262,7 +288,7 @@ Page({
   },
 
   handleFollowToggle() {
-    if (this.data.status !== 'ready' || this.data.followBusy) {
+    if (this.data.status !== 'ready' || this.data.followBusy || this.data.reminderBusy) {
       return;
     }
     const subjectId = this._subjectId || this.data.subjectId;
@@ -290,7 +316,11 @@ Page({
       this.setData({
         isFollowed: outcome.followed,
         followBusy: false,
-        followMessage: ''
+        followMessage: '',
+        reminderAvailable: outcome.followed && !(this.data.subject && this.data.subject.status === 'ended'),
+        remind: false,
+        reminderBusy: false,
+        reminderMessage: ''
       });
     }).catch((error) => {
       if ((this._subjectId || this.data.subjectId) !== subjectId) {
@@ -301,6 +331,99 @@ Page({
         followBusy: false,
         followMessage: '收藏状态暂时没有更新，请稍后重试。'
       });
+    });
+  },
+
+  handleReminderToggle(event) {
+    const subjectId = this._subjectId || this.data.subjectId;
+    const desired = Boolean(event && event.detail && event.detail.value);
+    const current = this.data.remind === true;
+    if (
+      !subjectId ||
+      this.data.status !== 'ready' ||
+      !this.data.reminderAvailable ||
+      this.data.reminderBusy ||
+      this.data.followBusy
+    ) {
+      this.setData({ remind: current });
+      return;
+    }
+    if (desired === current) {
+      return;
+    }
+    if (!wx.cloud || typeof wx.cloud.callFunction !== 'function') {
+      this.setData({ remind: current, reminderMessage: FALLBACK_REMINDER_MESSAGE });
+      return;
+    }
+
+    const isStale = () => (this._subjectId || this.data.subjectId) !== subjectId;
+    if (!desired) {
+      this.setData({ reminderBusy: true, reminderMessage: '' });
+      return callSetReminder(subjectId, false).then((outcome) => {
+        if (isStale()) {
+          return;
+        }
+        if (!outcome.ok) {
+          this.setData({ remind: true, reminderBusy: false, reminderMessage: outcome.message });
+          return;
+        }
+        this.setData({ remind: outcome.remind === true, reminderBusy: false, reminderMessage: '' });
+      }).catch((error) => {
+        if (isStale()) {
+          return;
+        }
+        console.error('[detail] 更新提醒设置失败', error);
+        this.setData({ remind: true, reminderBusy: false, reminderMessage: FALLBACK_REMINDER_MESSAGE });
+      });
+    }
+
+    const templateId = getConfiguredTemplateId(config.subscribeTemplate);
+    this.setData({ reminderBusy: true, reminderMessage: '' });
+    return requestTemplateAuthorization(templateId, wx).then((authorization) => {
+      if (isStale()) {
+        return null;
+      }
+      if (!authorization.ok || !authorization.accepted) {
+        this.setData({
+          remind: false,
+          reminderBusy: false,
+          reminderMessage: authorization.ok ? '' : authorization.message
+        });
+        return null;
+      }
+      return wx.cloud.callFunction({
+        name: 'api',
+        data: { action: 'recordSubscription', templateId, accepted: true }
+      }).then((response) => {
+        if (isStale()) {
+          return null;
+        }
+        const recorded = interpretAuthorizationResult(response && response.result);
+        if (!recorded.ok || !recorded.accepted) {
+          this.setData({
+            remind: false,
+            reminderBusy: false,
+            reminderMessage: recorded.ok ? FALLBACK_AUTHORIZATION_MESSAGE : recorded.message
+          });
+          return null;
+        }
+        return callSetReminder(subjectId, true).then((outcome) => {
+          if (isStale()) {
+            return;
+          }
+          if (!outcome.ok) {
+            this.setData({ remind: false, reminderBusy: false, reminderMessage: outcome.message });
+            return;
+          }
+          this.setData({ remind: outcome.remind === true, reminderBusy: false, reminderMessage: '' });
+        });
+      });
+    }).catch((error) => {
+      if (isStale()) {
+        return;
+      }
+      console.error('[detail] 更新提醒设置失败', error);
+      this.setData({ remind: false, reminderBusy: false, reminderMessage: FALLBACK_REMINDER_MESSAGE });
     });
   },
 

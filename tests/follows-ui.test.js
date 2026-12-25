@@ -309,6 +309,14 @@ test('mine page lists my follows, opens detail, removes a follow and keeps failu
       state.follows = state.follows.filter((item) => item.subjectId !== request.data.subjectId);
       return { result: { ok: true, data: { followed: false, subjectId: request.data.subjectId, removed: true } } };
     }
+    if (action === 'getQuota') {
+      return {
+        result: {
+          ok: true,
+          data: { configured: true, templateId: 'tmpl-test', granted: 2, consumed: 0, remaining: 2 }
+        }
+      };
+    }
     throw new Error('unexpected action ' + action);
   });
   const page = loadPage('miniprogram/pages/mine/index.js', wx);
@@ -321,7 +329,10 @@ test('mine page lists my follows, opens detail, removes a follow and keeps failu
   assert.deepEqual(page.data.followsItems.map((item) => item.subjectId), ['101', '202']);
   assert.equal(page.data.followsItems[0].originalName, '夜のテスト');
   assert.equal(page.data.followsItems[1].statusLabel, '已完结');
-  assert.deepEqual(calls.cloud, [{ name: 'api', data: { action: 'getFollows' } }]);
+  assert.deepEqual(calls.cloud, [
+    { name: 'api', data: { action: 'getFollows' } },
+    { name: 'api', data: { action: 'getQuota' } }
+  ]);
 
   page.goDetail({ currentTarget: { dataset: { subjectId: '101' } } });
   page.goSearch();

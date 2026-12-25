@@ -59,6 +59,19 @@
           </view>
           <text class="follow-original" wx:if="{{item.originalName}}">{{item.originalName}}</text>
           <text class="follow-next {{item.isEnded ? 'follow-next-ended' : ''}}">{{item.nextEpisodeText}}</text>
+          <view class="follow-reminder-row" wx:if="{{!item.isEnded}}">
+            <text class="follow-reminder-hint">{{item.remind ? '开播前提醒已开' : '开播提醒'}}</text>
+            <switch
+              class="follow-reminder-switch"
+              checked="{{item.remind}}"
+              disabled="{{reminderBusyId !== '' || unfollowBusyId !== ''}}"
+              data-subject-id="{{item.subjectId}}"
+              color="#D65A46"
+              catchchange="handleReminderToggle"
+              aria-label="{{item.displayName}}的开播提醒开关"
+            ></switch>
+          </view>
+          <text class="follow-reminder-ended" wx:else>已完结，不再提供提醒</text>
         </view>
         <button
           class="follow-unfollow"
@@ -66,11 +79,51 @@
           catchtap="handleUnfollow"
           hover-class="is-pressed"
           loading="{{unfollowBusyId === item.subjectId}}"
-          disabled="{{unfollowBusyId !== ''}}"
+          disabled="{{unfollowBusyId !== '' || reminderBusyId !== ''}}"
         >{{unfollowBusyId === item.subjectId ? '处理中' : '取消收藏'}}</button>
       </view>
       <text class="follows-message" wx:if="{{unfollowMessage}}">{{unfollowMessage}}</text>
+      <text class="follows-message" wx:if="{{reminderMessage}}">{{reminderMessage}}</text>
       <button class="btn btn-secondary follows-action-btn" hover-class="is-pressed" bindtap="goSearch">再去找一部</button>
+    </block>
+  </view>
+
+  <view class="card card-gap quota-card">
+    <view class="quota-head">
+      <text class="section-title">提醒额度</text>
+      <text class="quota-unit">按次计</text>
+    </view>
+    <view wx:if="{{quotaStatus === 'loading'}}">
+      <view class="quota-skeleton"></view>
+      <text class="body-copy quota-hint">正在读取提醒额度…</text>
+    </view>
+    <view wx:elif="{{quotaStatus === 'error'}}">
+      <text class="body-copy">{{quotaMessage}}</text>
+      <button class="btn btn-secondary follows-action-btn" hover-class="is-pressed" bindtap="retryQuota">重试读取额度</button>
+    </view>
+    <block wx:else>
+      <block wx:if="{{quotaConfigured}}">
+        <view class="quota-summary">
+          <view class="quota-remaining-block">
+            <text class="quota-remaining-label">预计还可提醒</text>
+            <text class="quota-remaining">{{quotaRemaining}} 次</text>
+          </view>
+          <text class="quota-detail">已获得 {{quotaGranted}} 次 · 已使用 {{quotaConsumed}} 次</text>
+        </view>
+        <text class="quota-note quota-note-empty" wx:if="{{quotaRemaining === 0}}">提醒额度不足，点此续订</text>
+        <text class="quota-note" wx:else>每成功发送一条订阅消息才会扣减 1 次；开启一部番的提醒也需你确认授权。</text>
+        <button
+          class="btn btn-primary quota-renew-btn"
+          hover-class="is-pressed"
+          bindtap="handleRenew"
+          loading="{{renewBusy}}"
+          disabled="{{renewBusy}}"
+        >{{renewBusy ? '正在续订…' : (quotaRemaining === 0 ? '续订提醒（额度不足）' : '续订提醒')}}</button>
+        <view class="notice notice-error quota-notice" wx:if="{{renewMessage}}">
+          <text class="notice-text">{{renewMessage}}</text>
+        </view>
+      </block>
+      <text class="body-copy" wx:else>{{quotaMessage}}</text>
     </block>
   </view>
 

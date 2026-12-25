@@ -44,6 +44,9 @@ function sanitizeSubject(raw) {
   const originalName = textOrEmpty(subject.originalName) || (name && name !== displayName ? name : '');
   const firstAirDate = textOrEmpty(subject.firstAirDate);
   const totalEpisodes = positiveInteger(subject.totalEpisodes);
+  const status = ['airing', 'ended', 'upcoming', 'unknown'].includes(subject.status)
+    ? subject.status
+    : 'unknown';
   const rawRating = subject.rating && typeof subject.rating === 'object' ? subject.rating : {};
   const ratingScore = finiteNumber(rawRating.score);
   const ratingRank = positiveInteger(rawRating.rank);
@@ -68,6 +71,7 @@ function sanitizeSubject(raw) {
     firstAirDateLabel: textOrEmpty(subject.firstAirDateLabel) || (firstAirDate ? `${firstAirDate} 首播` : '首播日期未定'),
     totalEpisodes,
     totalEpisodesLabel: textOrEmpty(subject.totalEpisodesLabel) || (totalEpisodes !== null ? `${totalEpisodes}话` : '话数未定'),
+    status,
     statusLabel: textOrEmpty(subject.statusLabel) || '状态未定',
     rating,
     tags: list(subject.tags).map((tag) => ({ name: textOrEmpty(tag.name), count: positiveInteger(tag.count) || 0 })).filter((tag) => tag.name),
@@ -155,11 +159,16 @@ function interpretSuccess(data) {
   if (!data || typeof data !== 'object' || !data.subject || typeof data.subject !== 'object' || Array.isArray(data.subject) || !Array.isArray(data.episodes)) {
     return { ok: false, isNotFound: false, message: FALLBACK_MESSAGE };
   }
+  const subject = sanitizeSubject(data.subject);
+  const isFollowed = data.isFollowed === true;
+  const reminderAvailable = isFollowed && subject.status !== 'ended';
   return {
     ok: true,
     fromCache: data.fromCache === true,
-    isFollowed: data.isFollowed === true,
-    subject: sanitizeSubject(data.subject),
+    isFollowed,
+    reminderAvailable,
+    remind: reminderAvailable && data.remind === true,
+    subject,
     episodes: data.episodes.filter((episode) => episode && typeof episode === 'object').map(sanitizeEpisode)
   };
 }

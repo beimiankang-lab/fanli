@@ -3,6 +3,7 @@ const { createApiHandler } = require('./handler');
 const { createBangumiSearchSource } = require('./bangumi-search-source');
 const { createBangumiDetailSource } = require('./bangumi-detail-source');
 const { makeFollowId } = require('./shared/follows');
+const templateConfig = require('./template-config');
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 
@@ -71,6 +72,7 @@ const api = createApiHandler({
   },
   searchSource: createBangumiSearchSource(),
   detailSource: createBangumiDetailSource(),
+  templateConfig,
   repository: {
     async saveHandshake(handshakeAt) {
       await db.collection('meta').doc('handshake').set({
@@ -162,6 +164,22 @@ const api = createApiHandler({
         }
         throw error;
       }
+    },
+
+    async getUser(openid) {
+      try {
+        const result = await db.collection('users').doc(String(openid)).get();
+        return result && result.data ? result.data : null;
+      } catch (error) {
+        if (isDocumentNotFound(error)) {
+          return null;
+        }
+        throw error;
+      }
+    },
+
+    async saveUser(record) {
+      await upsertDocument('users', record);
     },
 
     async upsertDetailSubject(subject) {
