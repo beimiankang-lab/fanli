@@ -48,7 +48,7 @@
 
 第 2 张切片（[#3 放送同步与「今日」](https://github.com/beimiankang-lab/fanli/issues/3)）：
 
-- 构建脚本 `scripts/build-airing-snapshot.js` 从 Bangumi 放送日历与条目接口读取日本 TV/WEB 连载番和本篇单集，规范化后生成放送快照（`subjects`、`episodes`、`summary`）；`syncAiring` 云函数从镜像 CDN 拉取这份快照，写入 `meta/airingSnapshot`，并把成功/失败状态写入 `meta/syncAiring`。它支持手动触发和每日北京时间 04:00 的定时触发；完整拉取在 GitHub Actions 里运行，不在 3 秒限额内。
+- 构建脚本 `scripts/build-airing-snapshot.js` 从 Bangumi 放送日历与条目接口读取日本 TV/WEB 连载番和本篇单集，规范化后生成放送快照（`subjects`、`episodes`、`summary`）；`syncAiring` 云函数从镜像 CDN 拉取这份快照，写入 `meta/airingSnapshot`，并把成功/失败状态写入 `meta/syncAiring`。它支持手动触发和每日北京时间 04:00 的定时触发；完整拉取在 GitHub Actions 里运行，不在 3 秒限额内。GitHub Actions 的 runner 可能无法直连 `api.bgm.tv`：构建脚本默认经 `https://api.allorigins.win/raw?url={url}` 转发公开读取请求（不发送任何凭据），失败后依次尝试 `api.agm.lat`、`bgmapi.anibt.net` 与官方源；可用环境变量 `BANGUMI_PROXY_URL`（含 `{url}` 占位符）或 `BANGUMI_BASE_URL`（直接指定兼容镜像基址）覆盖。
 - 构建脚本先拉完并规范化全部外部数据，再一次提交快照；外部请求失败或中途分页失败不会写入半成品，也不会覆盖上次可用快照。云函数下载/校验快照失败时同样保留旧快照和上次成功时间，并把可读失败状态展示在今日/日历。
 - 连载/已完结综合放送结束日期、总集数与单集放送日期判断；已完结番保留在缓存中但不再进入「今日」。不根据日期或星期猜测精确时刻。
 - `api` 云函数提供 `getToday`：按北京时间当天读取 `episodes` 并关联 `subjects`，精确时刻升序，无精确时刻的按放送星期归入当天，排在后面并标注「具体时刻未定」。
@@ -180,7 +180,7 @@ npm run init:cloud
 
 ### 3.1 生成第一份快照（GitHub Actions）
 
-1. 确认仓库的 Actions 已启用，且 Settings → Actions → General 的 Workflow permissions 允许读写（workflow 自身也声明了 `permissions: contents: write`）。无需任何密钥或 Secret；Actions runner 直接访问 Bangumi 与 AniList。
+1. 确认仓库的 Actions 已启用，且 Settings → Actions → General 的 Workflow permissions 允许读写（workflow 自身也声明了 `permissions: contents: write`）。无需任何密钥或 Secret；Actions runner 直接访问 AniList，并通过 `allorigins` 公开转发访问 Bangumi（若被限流或不可用，可在仓库 Actions secrets 之外用 workflow env 指定 `BANGUMI_PROXY_URL` 或 `BANGUMI_BASE_URL`）。第三方请求只包含公开的番剧查询，不包含任何账号信息或密钥。
 2. 在 GitHub 仓库的 Actions 页选择 **Refresh airing snapshot** → **Run workflow**，或在本机运行 `gh workflow run refresh-airing-snapshot.yml --repo beimiankang-lab/fanli`。等它成功结束（通常几分钟）。
 3. 确认出现了 `snapshot` 分支，且其中有 `snapshots/airing-latest.json` 与当天 UTC 日期的 `airing-YYYY-MM-DD.json`。快照地址 `https://testingcf.jsdelivr.net/gh/beimiankang-lab/fanli@snapshot/snapshots/airing-latest.json` 第一次可能需要 CDN 缓存预热；`syncAiring` 会按今天、昨天、前天自动回退，因此刚发布的跨日时刻也能取到。
 4. 回到云开发控制台，给 `syncAiring` 发送 `{}` 或 `{"action":"sync"}` 手动触发一次；成功返回 `{"ok":true,"data":{...}}`，`data.status.source` 为 `github-snapshot`，`summary` 有放送数量。然后用 `{"action":"status"}` 或小程序「今日」页确认数据更新于刚才的时间。
