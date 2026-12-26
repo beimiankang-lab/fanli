@@ -13,33 +13,20 @@ const COLLECTION_SPECS = [
   },
   {
     name: 'subjects',
-    indexes: [
-      { name: 'idx_subjects_isAiring', field: 'isAiring' },
-      { name: 'idx_subjects_hasExactTime', field: 'hasExactTime' }
-    ]
+    indexes: []
   },
   {
     name: 'episodes',
     indexes: [
       { name: 'idx_episodes_subjectId', field: 'subjectId' },
-      { name: 'idx_episodes_displayDateKey', field: 'displayDateKey' },
-      { name: 'idx_episodes_hasExactTime', field: 'hasExactTime' }
+      { name: 'idx_episodes_displayDateKey', field: 'displayDateKey' }
     ]
   },
   {
     name: 'follows',
     indexes: [
-      { name: 'idx_follows_openid', field: 'openid' },
-      { name: 'idx_follows_remind', field: 'remind' }
+      { name: 'idx_follows_openid', field: 'openid' }
     ]
-  },
-  {
-    name: 'users',
-    indexes: []
-  },
-  {
-    name: 'pushLogs',
-    indexes: []
   }
 ];
 
@@ -63,11 +50,9 @@ function readManagerConfig(env = process.env) {
   return { envId, secretId, secretKey };
 }
 
-function validateLocalConfig({ envId, miniprogramConfig, sharedTemplateConfig }) {
+function validateLocalConfig({ envId, miniprogramConfig }) {
   const warnings = [];
   const problems = [];
-  const local = miniprogramConfig && miniprogramConfig.subscribeTemplate;
-  const shared = sharedTemplateConfig && sharedTemplateConfig.subscribeTemplate;
 
   if (!miniprogramConfig || typeof miniprogramConfig !== 'object') {
     problems.push('无法读取 miniprogram/config.js。');
@@ -77,20 +62,6 @@ function validateLocalConfig({ envId, miniprogramConfig, sharedTemplateConfig })
         ? 'miniprogram/config.js 的 cloudEnvId 与本次初始化的云环境 ID 不一致，请把两处改成同一个环境。'
         : `miniprogram/config.js 的 cloudEnvId 仍为空，请填入 ${envId}。`
     );
-  }
-
-  if (!local || !shared) {
-    problems.push('无法读取订阅模板配置；请检查 miniprogram/config.js 与 shared/template-config.js。');
-  } else if (JSON.stringify(local) !== JSON.stringify(shared)) {
-    warnings.push('miniprogram/config.js 与 shared/template-config.js 的 subscribeTemplate 不一致，请同步后再上线。');
-  }
-
-  const template = shared || local;
-  if (template) {
-    const fields = template.fields || {};
-    if (!template.id || !fields.name || !fields.episode || !fields.time) {
-      warnings.push('订阅消息模板仍为占位配置；上线前请填写模板 ID 与三个字段关键词，并同步两个云函数里的 shared/template-config.js。');
-    }
   }
 
   if (problems.length > 0) {
@@ -114,8 +85,8 @@ function existingIndexNames(description) {
   return new Set(indexes.map((index) => index && index.Name).filter(Boolean));
 }
 
-async function initializeCloudDatabase({ database, envId, miniprogramConfig, sharedTemplateConfig, logger }) {
-  const warnings = validateLocalConfig({ envId, miniprogramConfig, sharedTemplateConfig });
+async function initializeCloudDatabase({ database, envId, miniprogramConfig, logger }) {
+  const warnings = validateLocalConfig({ envId, miniprogramConfig });
   const report = { envId, collections: [], warnings };
   const log = (message) => {
     if (logger && typeof logger.log === 'function') logger.log(message);
@@ -187,12 +158,10 @@ async function main() {
     envId: config.envId
   });
   const miniprogramConfig = require(path.join(ROOT, 'miniprogram', 'config.js'));
-  const sharedTemplateConfig = require(path.join(ROOT, 'shared', 'template-config.js'));
   const report = await initializeCloudDatabase({
     database: manager.database,
     envId: config.envId,
     miniprogramConfig,
-    sharedTemplateConfig,
     logger: console
   });
   console.log(formatReport(report));

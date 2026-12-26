@@ -137,7 +137,7 @@ function subject202() {
   };
 }
 
-test('follow persists a default-off record from the context identity, and a repeat follow keeps the stored reminder state', async () => {
+test('follow persists a record from the context identity, and a repeat follow keeps the stored follow time', async () => {
   const harness = createHarness({ openid: 'openid-A', subjects: { 101: subject101() } });
 
   const first = await harness.api.handle({ action: 'follow', subjectId: 101, openid: 'forged-owner' });
@@ -146,7 +146,6 @@ test('follow persists a default-off record from the context identity, and a repe
     data: {
       followed: true,
       subjectId: '101',
-      remind: false,
       followedAt: '2026-12-25T04:00:00.000Z',
       alreadyFollowed: false
     }
@@ -156,13 +155,10 @@ test('follow persists a default-off record from the context identity, and a repe
     id: 'openid-A_101',
     openid: 'openid-A',
     subjectId: '101',
-    remind: false,
     followedAt: '2026-12-25T04:00:00.000Z',
-    remindUpdatedAt: null,
     updatedAt: '2026-12-25T04:00:00.000Z'
   }]);
 
-  harness.state.follows[0].remind = true;
   harness.state.follows[0].followedAt = '2026-12-20T00:00:00.000Z';
   const repeat = await harness.api.handle({ action: 'follow', subjectId: '101' });
   assert.deepEqual(repeat, {
@@ -170,13 +166,11 @@ test('follow persists a default-off record from the context identity, and a repe
     data: {
       followed: true,
       subjectId: '101',
-      remind: true,
       followedAt: '2026-12-20T00:00:00.000Z',
       alreadyFollowed: true
     }
   });
   assert.equal(harness.calls.saveFollow.length, 1, 'a repeat follow never rewrites the record');
-  assert.equal(harness.state.follows[0].remind, true);
 
   harness.state.openid = 'openid-B';
   const otherOwner = await harness.api.handle({ action: 'follow', subjectId: '101', openid: 'openid-A' });
@@ -226,8 +220,8 @@ test('unfollow removes only the current owner record, is idempotent and validate
   const harness = createHarness({
     openid: 'openid-A',
     follows: [
-      { id: 'openid-A_101', openid: 'openid-A', subjectId: '101', remind: true, followedAt: '2026-12-20T00:00:00.000Z', remindUpdatedAt: '2026-12-24T00:00:00.000Z', updatedAt: '2026-12-24T00:00:00.000Z' },
-      { id: 'openid-B_101', openid: 'openid-B', subjectId: '101', remind: false, followedAt: '2026-12-21T00:00:00.000Z', remindUpdatedAt: null, updatedAt: '2026-12-21T00:00:00.000Z' }
+      { id: 'openid-A_101', openid: 'openid-A', subjectId: '101', followedAt: '2026-12-20T00:00:00.000Z', updatedAt: '2026-12-24T00:00:00.000Z' },
+      { id: 'openid-B_101', openid: 'openid-B', subjectId: '101', followedAt: '2026-12-21T00:00:00.000Z', updatedAt: '2026-12-21T00:00:00.000Z' }
     ]
   });
 
@@ -271,10 +265,10 @@ test('getFollows builds only the current owner list with next episode, ended tex
       202: [{ id: 'ep-9', number: 9, displayDateKey: '2026-12-26' }]
     },
     follows: [
-      { id: 'openid-A_101', openid: 'openid-A', subjectId: '101', remind: false, followedAt: '2026-12-24T16:00:00.000Z', remindUpdatedAt: null, updatedAt: '2026-12-24T16:00:00.000Z' },
-      { id: 'openid-A_202', openid: 'openid-A', subjectId: '202', remind: true, followedAt: '2026-12-25T03:00:00.000Z', remindUpdatedAt: null, updatedAt: '2026-12-25T03:00:00.000Z' },
-      { id: 'openid-A_303', openid: 'openid-A', subjectId: '303', remind: false, followedAt: '2026-12-25T03:30:00.000Z', remindUpdatedAt: null, updatedAt: '2026-12-25T03:30:00.000Z' },
-      { id: 'openid-B_101', openid: 'openid-B', subjectId: '101', remind: true, followedAt: '2026-12-25T01:00:00.000Z', remindUpdatedAt: null, updatedAt: '2026-12-25T01:00:00.000Z' }
+      { id: 'openid-A_101', openid: 'openid-A', subjectId: '101', followedAt: '2026-12-24T16:00:00.000Z', updatedAt: '2026-12-24T16:00:00.000Z' },
+      { id: 'openid-A_202', openid: 'openid-A', subjectId: '202', followedAt: '2026-12-25T03:00:00.000Z', updatedAt: '2026-12-25T03:00:00.000Z' },
+      { id: 'openid-A_303', openid: 'openid-A', subjectId: '303', followedAt: '2026-12-25T03:30:00.000Z', updatedAt: '2026-12-25T03:30:00.000Z' },
+      { id: 'openid-B_101', openid: 'openid-B', subjectId: '101', followedAt: '2026-12-25T01:00:00.000Z', updatedAt: '2026-12-25T01:00:00.000Z' }
     ]
   });
 
@@ -283,14 +277,12 @@ test('getFollows builds only the current owner list with next episode, ended tex
   assert.equal(forA.data.count, 3);
   assert.equal(forA.data.items.length, 3);
   assert.deepEqual(forA.data.items.map((item) => item.subjectId), ['303', '202', '101']);
-  assert.deepEqual(forA.data.followedSubjectIds, ['303', '202', '101']);
   assert.deepEqual(harness.calls.listFollows, ['openid-A']);
   assert.equal(forA.data.items[0].displayName, '未命名番剧 #303');
   assert.equal(forA.data.items[0].statusLabel, '状态未定');
   assert.equal(forA.data.items[0].nextEpisode, null);
   assert.equal(forA.data.items[0].nextEpisodeText, '暂无下一集信息');
   assert.equal(forA.data.items[1].statusLabel, '已完结');
-  assert.equal(forA.data.items[1].remind, true);
   assert.equal(forA.data.items[1].nextEpisode, null);
   assert.equal(forA.data.items[1].nextEpisodeText, '已完结，不再有下一集');
   assert.equal(forA.data.items[2].displayName, '夜之测试');
@@ -302,8 +294,6 @@ test('getFollows builds only the current owner list with next episode, ended tex
   assert.equal(forB.ok, true);
   assert.equal(forB.data.count, 1);
   assert.equal(forB.data.items[0].subjectId, '101');
-  assert.equal(forB.data.items[0].remind, true);
-  assert.deepEqual(forB.data.followedSubjectIds, ['101']);
 
   harness.state.openid = '';
   assert.deepEqual(await harness.api.handle({ action: 'getFollows' }), {
@@ -319,7 +309,7 @@ test('getFollows builds only the current owner list with next episode, ended tex
   assert.equal(failing.calls.errors.length, 1);
 });
 
-test('reading Today, the Week and detail attaches followed ids and the detail follow flag for the current owner only', async () => {
+test('getDetail attaches the follow flag for the current owner only while Today and the Week stay neutral', async () => {
   const cachedSubject = {
     id: '101',
     name: '夜のテスト',
@@ -332,17 +322,17 @@ test('reading Today, the Week and detail attaches followed ids and the detail fo
     openid: 'openid-A',
     subjects: { 101: cachedSubject },
     follows: [
-      { id: 'openid-A_101', openid: 'openid-A', subjectId: '101', remind: false, followedAt: '2026-12-24T16:00:00.000Z', remindUpdatedAt: null, updatedAt: '2026-12-24T16:00:00.000Z' },
-      { id: 'openid-B_101', openid: 'openid-B', subjectId: '101', remind: false, followedAt: '2026-12-24T16:00:00.000Z', remindUpdatedAt: null, updatedAt: '2026-12-24T16:00:00.000Z' }
+      { id: 'openid-A_101', openid: 'openid-A', subjectId: '101', followedAt: '2026-12-24T16:00:00.000Z', updatedAt: '2026-12-24T16:00:00.000Z' },
+      { id: 'openid-B_101', openid: 'openid-B', subjectId: '101', followedAt: '2026-12-24T16:00:00.000Z', updatedAt: '2026-12-24T16:00:00.000Z' }
     ]
   });
 
   const todayA = await harness.api.handle({ action: 'getToday' });
   assert.equal(todayA.ok, true);
-  assert.deepEqual(todayA.data.followedSubjectIds, ['101']);
+  assert.equal('followedSubjectIds' in todayA.data, false);
   const weekA = await harness.api.handle({ action: 'getWeek' });
   assert.equal(weekA.ok, true);
-  assert.deepEqual(weekA.data.followedSubjectIds, ['101']);
+  assert.equal('followedSubjectIds' in weekA.data, false);
   const detailA = await harness.api.handle({ action: 'getDetail', subjectId: '101' });
   assert.equal(detailA.ok, true);
   assert.equal(detailA.data.fromCache, true);
@@ -350,20 +340,18 @@ test('reading Today, the Week and detail attaches followed ids and the detail fo
 
   harness.state.openid = 'openid-B';
   const todayB = await harness.api.handle({ action: 'getToday' });
-  assert.deepEqual(todayB.data.followedSubjectIds, ['101']);
+  assert.equal('followedSubjectIds' in todayB.data, false);
   assert.equal((await harness.api.handle({ action: 'getDetail', subjectId: '101' })).data.isFollowed, true);
 
   harness.state.openid = 'openid-C';
-  const todayC = await harness.api.handle({ action: 'getToday' });
   const weekC = await harness.api.handle({ action: 'getWeek' });
   const detailC = await harness.api.handle({ action: 'getDetail', subjectId: '101' });
-  assert.deepEqual(todayC.data.followedSubjectIds, []);
-  assert.deepEqual(weekC.data.followedSubjectIds, []);
+  assert.equal('followedSubjectIds' in weekC.data, false);
   assert.equal(detailC.data.isFollowed, false);
 
   harness.state.openid = '';
   const anonymousToday = await harness.api.handle({ action: 'getToday' });
   const anonymousDetail = await harness.api.handle({ action: 'getDetail', subjectId: '101' });
-  assert.deepEqual(anonymousToday.data.followedSubjectIds, []);
+  assert.equal('followedSubjectIds' in anonymousToday.data, false);
   assert.equal(anonymousDetail.data.isFollowed, false);
 });

@@ -1,11 +1,6 @@
 const { interpretWeekResult, describeEmptySelection } = require('../../utils/calendar-result');
-const {
-  describeAiringFilter,
-  filterWeekDays,
-  normalizeFollowedSubjectIds
-} = require('../../utils/follows-result');
 
-const CLOUD_ERROR_MESSAGE = '未能连接云端获取周日历。请确认云环境 ID、api 与 syncAiring 已部署，然后重试。';
+const CLOUD_ERROR_MESSAGE = '未能连接云端获取新番放送表。请确认云环境 ID 与 api 已部署，然后重试。';
 
 function clampIndex(index, days) {
   const max = days.length - 1;
@@ -32,9 +27,6 @@ Page({
     selectedItems: [],
     weekRangeLabel: '',
     weekCount: 0,
-    followedOnly: false,
-    hasFollows: false,
-    filterDescription: '',
     todayKey: '',
     isCurrentWeek: false,
     syncState: 'never',
@@ -86,34 +78,19 @@ Page({
       if (requestId !== this._requestId) {
         return;
       }
-      console.error('[calendar] 读取周日历失败', error);
+      console.error('[calendar] 读取新番放送表失败', error);
       this.showError(CLOUD_ERROR_MESSAGE, requestId);
     });
   },
 
   applyWeek(outcome, selectedIndex) {
     this._allWeek = outcome;
-    this._followedIds = normalizeFollowedSubjectIds(outcome.followedSubjectIds);
-    this.renderWeek(selectedIndex, this.data.followedOnly === true);
-  },
-
-  renderWeek(selectedIndex, followedOnly) {
-    const outcome = this._allWeek;
-    if (!outcome) {
-      return;
-    }
-    const filteredOnly = followedOnly === true;
-    const followedIds = Array.isArray(this._followedIds) ? this._followedIds : [];
-    const hasFollows = followedIds.length > 0;
-    const days = filterWeekDays(outcome.days, followedIds, filteredOnly);
-    const totalCount = days.reduce((sum, day) => sum + day.count, 0);
+    const days = outcome.days;
     const index = clampIndex(selectedIndex, days);
     const day = days[index];
     const empty = describeEmptySelection({
-      totalCount,
-      syncState: outcome.syncState,
-      followedOnly: filteredOnly,
-      hasFollows
+      totalCount: outcome.totalCount,
+      syncState: outcome.syncState
     }, day);
     this.setData({
       status: 'ready',
@@ -125,10 +102,7 @@ Page({
       selectedCount: day.count,
       selectedItems: day.items,
       weekRangeLabel: outcome.rangeLabel,
-      weekCount: totalCount,
-      followedOnly: filteredOnly,
-      hasFollows,
-      filterDescription: describeAiringFilter(filteredOnly, hasFollows),
+      weekCount: outcome.totalCount,
       todayKey: outcome.todayKey,
       isCurrentWeek: outcome.isCurrentWeek,
       syncState: outcome.syncState,
@@ -147,14 +121,11 @@ Page({
       return;
     }
     this._allWeek = null;
-    this._followedIds = [];
     this.setData({
       status: 'error',
       days: [],
       selectedCount: 0,
       selectedItems: [],
-      hasFollows: false,
-      filterDescription: '',
       syncNotice: '',
       errorMessage: message
     });
@@ -162,20 +133,6 @@ Page({
 
   retryLoad() {
     this.loadWeek(this._lastRequest || {});
-  },
-
-  toggleFollowedOnly() {
-    if (this.data.status !== 'ready' || !this._allWeek) {
-      return;
-    }
-    this.renderWeek(this.data.selectedIndex, !this.data.followedOnly);
-  },
-
-  clearFollowedOnly() {
-    if (this.data.status !== 'ready' || !this._allWeek || !this.data.followedOnly) {
-      return;
-    }
-    this.renderWeek(this.data.selectedIndex, false);
   },
 
   handlePrevWeek() {
@@ -199,22 +156,21 @@ Page({
   },
 
   handleSelectDay(event) {
-    if (this.data.status !== 'ready') {
+    if (this.data.status !== 'ready' || !this._allWeek) {
       return;
     }
     const dataset = event && event.currentTarget && event.currentTarget.dataset
       ? event.currentTarget.dataset
       : {};
     const index = Number(dataset.index);
-    if (!Number.isInteger(index) || index < 0 || index >= this.data.days.length) {
+    const days = this._allWeek.days || [];
+    if (!Number.isInteger(index) || index < 0 || index >= days.length) {
       return;
     }
-    const day = this.data.days[index];
+    const day = days[index];
     const empty = describeEmptySelection({
-      totalCount: this.data.weekCount,
-      syncState: this.data.syncState,
-      followedOnly: this.data.followedOnly,
-      hasFollows: this.data.hasFollows
+      totalCount: this._allWeek.totalCount,
+      syncState: this._allWeek.syncState
     }, day);
     this.setData({
       selectedIndex: index,

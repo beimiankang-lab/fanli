@@ -70,18 +70,6 @@ function loadPage(relativePath, wxMock) {
   return page;
 }
 
-function airingItem(id, subjectId, subjectName, timeText) {
-  return {
-    id,
-    subjectId,
-    subjectName,
-    coverUrl: 'https://img.example/' + id + '.jpg',
-    episodeLabel: '第5话',
-    timeText: timeText || '',
-    isTimeUnknown: !timeText
-  };
-}
-
 function followItem(subjectId, displayName, extra) {
   return Object.assign({
     subjectId,
@@ -91,9 +79,7 @@ function followItem(subjectId, displayName, extra) {
     status: 'airing',
     statusLabel: '连载中',
     isEnded: false,
-    remind: false,
     followedAt: '2026-12-25T04:00:00.000Z',
-    remindUpdatedAt: null,
     nextEpisode: null,
     nextEpisodeText: '暂无下一集信息'
   }, extra || {});
@@ -109,6 +95,7 @@ function detailResponse(isFollowed) {
         id: '253',
         name: 'ソードアート・オンライン',
         nameCn: '刀剑神域',
+        displayName: '刀剑神域',
         coverUrl: 'https://img.example/253.jpg',
         summary: '测试简介',
         firstAirDate: '2012-07-08',
@@ -140,7 +127,7 @@ test('follow result interpreters accept valid payloads and turn malformed respon
   });
   assert.equal(readOutcome.ok, true);
   assert.equal(readOutcome.count, 2);
-  assert.deepEqual(readOutcome.followedSubjectIds, ['101', '202']);
+  assert.equal('followedSubjectIds' in readOutcome, false);
   assert.equal(readOutcome.items[0].coverUrl, '');
   assert.equal(readOutcome.items[0].nextEpisodeText, '第5话 · 2026-12-25 · 具体时刻未定');
   assert.equal(readOutcome.items[1].nextEpisode, null);
@@ -158,8 +145,8 @@ test('follow result interpreters accept valid payloads and turn malformed respon
 
   assert.deepEqual(interpretFollowMutationResult({
     ok: true,
-    data: { followed: false, subjectId: '101', remind: true }
-  }), { ok: true, followed: false, subjectId: '101', remind: true });
+    data: { followed: false, subjectId: '101' }
+  }), { ok: true, followed: false, subjectId: '101' });
   assert.deepEqual(interpretFollowMutationResult({ ok: true, data: { subjectId: '101' } }), {
     ok: false,
     message: FALLBACK_MUTATION_MESSAGE
@@ -190,7 +177,7 @@ test('detail page toggles follow and unfollow using only the current subject id 
       return {
         result: {
           ok: true,
-          data: { followed: state.isFollowed, subjectId: request.data.subjectId, remind: false }
+          data: { followed: state.isFollowed, subjectId: request.data.subjectId }
         }
       };
     }
@@ -236,6 +223,8 @@ test('detail page toggles follow and unfollow using only the current subject id 
   for (const term of ['handleFollowToggle', 'isFollowed', 'followBusy', '已收藏', '收藏这部番', 'followMessage']) {
     assert.ok(markup.includes(term), `detail markup must contain ${term}`);
   }
+  const style = read('miniprogram/pages/detail/index.wxss');
+  assert.equal(/remind|提醒开关|额度/.test(markup + style), false, 'detail has no reminder controls after the redesign');
 });
 
 test('detail follow button ignores repeated taps while a follow request is still pending', async () => {
@@ -255,7 +244,7 @@ test('detail follow button ignores repeated taps while a follow request is still
   assert.equal(page.data.followBusy, true);
   await page.handleFollowToggle();
   assert.equal(calls.cloud.filter((call) => call.data.action === 'follow').length, 1);
-  release({ result: { ok: true, data: { followed: true, subjectId: '253', remind: false } } });
+  release({ result: { ok: true, data: { followed: true, subjectId: '253' } } });
   await pending;
   assert.equal(page.data.isFollowed, true);
   assert.equal(page.data.followBusy, false);
@@ -293,7 +282,6 @@ test('mine page lists my follows, opens detail, removes a follow and keeps failu
           ok: true,
           data: {
             items: state.follows,
-            followedSubjectIds: state.follows.map((item) => item.subjectId),
             count: state.follows.length
           }
         }
@@ -309,14 +297,6 @@ test('mine page lists my follows, opens detail, removes a follow and keeps failu
       state.follows = state.follows.filter((item) => item.subjectId !== request.data.subjectId);
       return { result: { ok: true, data: { followed: false, subjectId: request.data.subjectId, removed: true } } };
     }
-    if (action === 'getQuota') {
-      return {
-        result: {
-          ok: true,
-          data: { configured: true, templateId: 'tmpl-test', granted: 2, consumed: 0, remaining: 2 }
-        }
-      };
-    }
     throw new Error('unexpected action ' + action);
   });
   const page = loadPage('miniprogram/pages/mine/index.js', wx);
@@ -329,10 +309,7 @@ test('mine page lists my follows, opens detail, removes a follow and keeps failu
   assert.deepEqual(page.data.followsItems.map((item) => item.subjectId), ['101', '202']);
   assert.equal(page.data.followsItems[0].originalName, '夜のテスト');
   assert.equal(page.data.followsItems[1].statusLabel, '已完结');
-  assert.deepEqual(calls.cloud, [
-    { name: 'api', data: { action: 'getFollows' } },
-    { name: 'api', data: { action: 'getQuota' } }
-  ]);
+  assert.deepEqual(calls.cloud, [{ name: 'api', data: { action: 'getFollows' } }]);
 
   page.goDetail({ currentTarget: { dataset: { subjectId: '101' } } });
   page.goSearch();
@@ -389,180 +366,11 @@ test('mine page lists my follows, opens detail, removes a follow and keeps failu
   assert.equal(page.data.followsMessage, '读取失败占位');
 });
 
-test('today page filters by my follows without losing the unfiltered list and explains the no-follows state', async () => {
-  const state = {
-    response: {
-      ok: true,
-      data: {
-        dateKey: '2026-12-25',
-        dateLabel: '12月25日 周五',
-        items: [
-          airingItem('ep-1', '101', '夜之测试', '23:00'),
-          airingItem('ep-2', '202', '其他番', '')
-        ],
-        count: 2,
-        followedSubjectIds: ['101'],
-        sync: { status: 'ok', lastSuccessAt: '2026-12-25T00:00:00.000Z' }
-      }
-    }
-  };
-  const { wx, calls } = makeWx(() => ({ result: clone(state.response) }));
-  const page = loadPage('miniprogram/pages/today/index.js', wx);
-
-  const load = page.loadToday();
-  await load;
-  await flush();
-  assert.equal(page.data.status, 'ready');
-  assert.equal(page.data.count, 2);
-  assert.equal(page.data.hasFollows, true);
-  assert.equal(page.data.followedOnly, false);
-  assert.equal(page.data.filterDescription, '关闭中，展示全部连载番');
-
-  page.toggleFollowedOnly();
-  assert.equal(page.data.followedOnly, true);
-  assert.equal(page.data.count, 1);
-  assert.deepEqual(page.data.items.map((item) => item.subjectId), ['101']);
-  assert.equal(page.data.filterDescription, '已开启，仅展示已收藏番的放送');
-
-  page.toggleFollowedOnly();
-  assert.equal(page.data.followedOnly, false);
-  assert.equal(page.data.count, 2);
-
-  page.toggleFollowedOnly();
-  page.toggleFollowedOnly();
-  state.response.data.followedSubjectIds = [];
-  state.response.data.items = clone(state.response.data.items);
-  await page.loadToday();
-  page.toggleFollowedOnly();
-  assert.equal(page.data.followedOnly, true);
-  assert.equal(page.data.hasFollows, false);
-  assert.equal(page.data.count, 0);
-  assert.equal(page.data.filterDescription, '已开启，但还没有收藏番剧');
-  page.clearFollowedOnly();
-  assert.equal(page.data.followedOnly, false);
-  assert.equal(page.data.count, 2);
-
-  page.goDetail({ currentTarget: { dataset: { subjectId: '101' } } });
-  page.goSearch();
-  page.goCalendar();
-  assert.deepEqual(calls.navigateTo, ['/pages/detail/index?id=101', '/pages/search/index']);
-  assert.deepEqual(calls.switchTab, ['/pages/calendar/index']);
-
-  page.showError('今日读取失败');
-  assert.equal(page.data.status, 'error');
-  assert.equal(page.data.items.length, 0);
-  assert.equal(page.data.hasFollows, false);
-  assert.equal(page.data.filterDescription, '');
-  assert.equal(page.data.errorMessage, '今日读取失败');
-});
-
-function weekResponse(followedIds) {
-  const dateKeys = ['2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24', '2026-12-25', '2026-12-26', '2026-12-27'];
-  const weekdayLabels = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
-  const itemsByDay = {
-    '2026-12-22': [airingItem('ep-1', '101', '夜之测试', '23:00')],
-    '2026-12-25': [airingItem('ep-2', '404', '其他番', '')]
-  };
-  return {
-    ok: true,
-    data: {
-      weekStart: '2026-12-21',
-      weekEnd: '2026-12-27',
-      prevWeekStart: '2026-12-14',
-      nextWeekStart: '2026-12-28',
-      todayKey: '2026-12-25',
-      rangeLabel: '12月21日 - 12月27日',
-      days: dateKeys.map((dateKey, index) => ({
-        dateKey,
-        weekdayLabel: weekdayLabels[index],
-        dateLabel: dateKey,
-        monthDay: dateKey.slice(5),
-        isToday: dateKey === '2026-12-25',
-        count: (itemsByDay[dateKey] || []).length,
-        items: itemsByDay[dateKey] || []
-      })),
-      followedSubjectIds: followedIds,
-      sync: { status: 'ok', lastSuccessAt: '2026-12-25T00:00:00.000Z' }
-    }
-  };
-}
-
-test('calendar page filters the week by follows, updates the selected day and handles empty follow-filter states', async () => {
-  const state = { followedIds: ['101'] };
-  const { wx, calls } = makeWx(() => ({ result: weekResponse(state.followedIds) }));
-  const page = loadPage('miniprogram/pages/calendar/index.js', wx);
-
-  page.onShow();
-  await flush();
-  assert.equal(page.data.status, 'ready');
-  assert.equal(page.data.weekCount, 2);
-  assert.equal(page.data.selectedIndex, 4);
-  assert.equal(page.data.selectedDateKey, '2026-12-25');
-  assert.equal(page.data.selectedCount, 1);
-  assert.equal(page.data.hasFollows, true);
-  assert.equal(page.data.followedOnly, false);
-  assert.equal(page.data.filterDescription, '关闭中，展示全部连载番');
-
-  page.toggleFollowedOnly();
-  assert.equal(page.data.followedOnly, true);
-  assert.equal(page.data.weekCount, 1);
-  assert.equal(page.data.selectedIndex, 4);
-  assert.equal(page.data.selectedCount, 0);
-  assert.deepEqual(page.data.selectedItems, []);
-  assert.equal(page.data.emptyTitle, '这一天没有你追的番');
-  assert.equal(page.data.filterDescription, '已开启，仅展示已收藏番的放送');
-
-  page.handleSelectDay({ currentTarget: { dataset: { index: 1 } } });
-  assert.equal(page.data.selectedIndex, 1);
-  assert.equal(page.data.selectedDateKey, '2026-12-22');
-  assert.equal(page.data.selectedCount, 1);
-  assert.deepEqual(page.data.selectedItems.map((item) => item.subjectId), ['101']);
-  assert.equal(page.data.emptyTitle, '');
-
-  page.clearFollowedOnly();
-  assert.equal(page.data.followedOnly, false);
-  assert.equal(page.data.weekCount, 2);
-  assert.equal(page.data.selectedIndex, 1);
-  assert.equal(page.data.selectedCount, 1);
-  page.clearFollowedOnly();
-  assert.equal(page.data.followedOnly, false);
-
-  state.followedIds = [];
-  await page.loadWeek({});
-  page.toggleFollowedOnly();
-  assert.equal(page.data.followedOnly, true);
-  assert.equal(page.data.hasFollows, false);
-  assert.equal(page.data.weekCount, 0);
-  assert.equal(page.data.emptyTitle, '还没有追的番');
-  page.clearFollowedOnly();
-  assert.equal(page.data.weekCount, 2);
-
-  state.followedIds = ['999'];
-  await page.loadWeek({ weekStart: '2026-12-21', selectedIndex: 1 });
-  page.toggleFollowedOnly();
-  assert.equal(page.data.hasFollows, true);
-  assert.equal(page.data.weekCount, 0);
-  assert.equal(page.data.emptyTitle, '这一周没有你追的番');
-
-  page.goDetail({ currentTarget: { dataset: { subjectId: '101' } } });
-  page.goSearch();
-  assert.deepEqual(calls.navigateTo, ['/pages/detail/index?id=101', '/pages/search/index']);
-  page.showError('周历读取失败');
-  assert.equal(page.data.status, 'error');
-  assert.equal(page.data.days.length, 0);
-  assert.equal(page.data.weekCount, 0);
-  assert.equal(page.data.selectedItems.length, 0);
-  assert.equal(page.data.hasFollows, false);
-  assert.equal(page.data.filterDescription, '');
-  assert.equal(page.data.errorMessage, '周历读取失败');
-});
-
-test('follow controls are wired into detail, my follows, today and calendar markup and global styles', () => {
+test('follow controls are wired into detail, my follows and calendar markup and README', () => {
   const detail = read('miniprogram/pages/detail/index.wxml');
   const mine = read('miniprogram/pages/mine/index.wxml');
-  const today = read('miniprogram/pages/today/index.wxml');
   const calendar = read('miniprogram/pages/calendar/index.wxml');
-  const appStyle = read('miniprogram/app.wxss');
+  const news = read('miniprogram/pages/news/index.wxml');
 
   assert.match(detail, /收藏这部番/);
   assert.match(detail, /bindtap="handleFollowToggle"/);
@@ -573,22 +381,15 @@ test('follow controls are wired into detail, my follows, today and calendar mark
   assert.match(mine, /item\.nextEpisodeText/);
   assert.match(mine, /item\.isEnded/);
   assert.match(mine, /followsMessage/);
-  assert.match(today, /只看我追的/);
-  assert.match(today, /bindtap="toggleFollowedOnly"/);
-  assert.match(today, /filterDescription/);
-  assert.match(calendar, /只看我追的/);
-  assert.match(calendar, /bindtap="toggleFollowedOnly"/);
   assert.match(calendar, /selectedIndex/);
   assert.match(calendar, /emptyTitle/);
   assert.match(calendar, /emptyCopy/);
-  assert.match(appStyle, /\.filter-bar/);
-  const calendarResult = read('miniprogram/utils/calendar-result.js');
-  for (const text of ['这一周没有你追的番', '这一天没有你追的番', '还没有追的番']) {
-    assert.ok(calendarResult.includes(text), `calendar-result must explain the follow-filter empty state: ${text}`);
-  }
+  assert.equal(/只看我追的|toggleFollowedOnly|followedOnly/.test(calendar), false, 'the new airing tab has no follow filter');
+  assert.match(news, /newsItems|wx:for="\{\{items\}\}"/);
+  assert.equal(/提醒|额度|订阅/.test(mine), false, 'mine page must not offer reminder or quota controls');
 
   const readme = read('README.md');
-  for (const term of ['#8 收藏与我的追番', '我的追番', '只看我追的', 'follows', '个本地测试']) {
-    assert.ok(readme.includes(term), `README must document follows: ${term}`);
+  for (const term of ['资讯', '新番', '我的追番', '个本地测试']) {
+    assert.ok(readme.includes(term), `README must document the current product: ${term}`);
   }
 });

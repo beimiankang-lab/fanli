@@ -15,19 +15,11 @@ const {
 } = require('./shared/detail');
 const {
   buildFollowItems,
-  createFollowRecord,
-  makeFollowId,
-  normalizeFollowedSubjectIds
+  createFollowRecord
 } = require('./shared/follows');
-const {
-  applyAuthorization,
-  getTemplateQuota,
-  normalizeTemplateId
-} = require('./shared/reminders');
+const { buildNewsResponse } = require('./shared/news');
 
 const SERVICE_NAME = 'api';
-const TEMPLATE_NOT_CONFIGURED_MESSAGE = '订阅消息模板尚未配置，请按 README 填写模板 ID 后再试。';
-const UNKNOWN_TEMPLATE_MESSAGE = '订阅消息模板与当前配置不一致，请检查模板 ID。';
 
 function success(data) {
   return { ok: true, data };
@@ -48,7 +40,6 @@ function createApiHandler(options) {
   const searchSource = optionsObject.searchSource;
   const detailSource = optionsObject.detailSource;
   const getOpenid = optionsObject.getOpenid;
-  const templateConfig = optionsObject.templateConfig;
   const now = optionsObject.now || (() => new Date());
   const logger = optionsObject.logger || console;
 
@@ -73,21 +64,6 @@ function createApiHandler(options) {
     return typeof raw === 'string' ? raw.trim() : '';
   }
 
-  async function readFollowedSubjectIds() {
-    if (
-      typeof getOpenid !== 'function' ||
-      typeof repository.listFollowedSubjectIds !== 'function'
-    ) {
-      return [];
-    }
-    const openid = await readContextOpenid();
-    if (!openid) {
-      return [];
-    }
-    const ids = await repository.listFollowedSubjectIds(openid);
-    return normalizeFollowedSubjectIds(ids);
-  }
-
   async function readFollowRecord(subjectId) {
     if (
       typeof getOpenid !== 'function' ||
@@ -103,22 +79,11 @@ function createApiHandler(options) {
     return follow && typeof follow === 'object' ? follow : null;
   }
 
-  function readConfiguredTemplateId() {
-    const subscribeTemplate = templateConfig && typeof templateConfig === 'object'
-      ? templateConfig.subscribeTemplate
-      : null;
-    return subscribeTemplate ? normalizeTemplateId(subscribeTemplate.id) : '';
-  }
-
   async function readDetailResponse(detailView, subjectId) {
     const follow = await readFollowRecord(subjectId);
-    const isEnded = Boolean(detailView && detailView.subject && detailView.subject.status === 'ended');
-    const followed = Boolean(follow);
     return success({
       ...detailView,
-      isFollowed: followed,
-      remind: followed && !isEnded && follow.remind === true,
-      reminderAvailable: followed && !isEnded
+      isFollowed: Boolean(follow)
     });
   }
 
@@ -152,8 +117,7 @@ function createApiHandler(options) {
     const sync = await repository.getSyncStatus();
     return success({
       ...view,
-      sync: presentSyncStatus(sync),
-      followedSubjectIds: await readFollowedSubjectIds()
+      sync: presentSyncStatus(sync)
     });
   }
 
@@ -207,9 +171,16 @@ function createApiHandler(options) {
     const sync = await repository.getSyncStatus();
     return success({
       ...view,
-      sync: presentSyncStatus(sync),
-      followedSubjectIds: await readFollowedSubjectIds()
+      sync: presentSyncStatus(sync)
     });
+  }
+
+  async function getNews() {
+    if (typeof repository.getAiringSnapshot !== 'function') {
+      throw new Error('repository does not support getNews');
+    }
+    const snapshot = await repository.getAiringSnapshot();
+    return success(buildNewsResponse(snapshot));
   }
 
   async function search(event) {
@@ -396,7 +367,6 @@ function createApiHandler(options) {
     });
     return success({
       items,
-      followedSubjectIds: items.map((item) => item.subjectId),
       count: items.length
     });
   }
@@ -426,7 +396,6 @@ function createApiHandler(options) {
       return success({
         followed: true,
         subjectId,
-        remind: existing.remind === true,
         followedAt: existing.followedAt || '',
         alreadyFollowed: true
       });
@@ -436,7 +405,6 @@ function createApiHandler(options) {
     return success({
       followed: true,
       subjectId,
-      remind: false,
       followedAt: record.followedAt,
       alreadyFollowed: false
     });
@@ -462,143 +430,6 @@ function createApiHandler(options) {
     });
   }
 
-  async function getQuota(event) {
-    if (typeof repository.getUser !== 'function') {
-      throw new Error('repository does not support getQuota');
-    }
-    const configuredId = readConfiguredTemplateId();
-    const requestedRaw = event && typeof event.templateId === 'string'
-      ? event.templateId.trim()
-      : '';
-    if (!configuredId) {
-      if (requestedRaw) {
-        return failure('UNKNOWN_TEMPLATE', UNKNOWN_TEMPLATE_MESSAGE);
-      }
-      return success({
-        configured: false,
-        templateId: '',
-        granted: 0,
-        consumed: 0,
-        remaining: 0
-      });
-    }
-    if (requestedRaw && requestedRaw !== configuredId) {
-      return failure('UNKNOWN_TEMPLATE', UNKNOWN_TEMPLATE_MESSAGE);
-    }
-    const openid = await readContextOpenid();
-    if (!openid) {
-      return failure('UNAUTHENTICATED', '无法识别微信身份，请稍后重试。');
-    }
-    const user = await repository.getUser(openid);
-    const quota = getTemplateQuota(user, configuredId);
-    return success({
-      configured: true,
-      templateId: configuredId,
-      granted: quota.granted,
-      consumed: quota.consumed,
-      remaining: quota.remaining,
-      ...(quota.invalid === true ? { invalid: true } : {})
-    });
-  }
-
-  async function recordSubscription(event) {
-    if (
-      typeof repository.getUser !== 'function' ||
-      typeof repository.saveUser !== 'function'
-    ) {
-      throw new Error('repository does not support recordSubscription');
-    }
-    const configuredId = readConfiguredTemplateId();
-    if (!configuredId) {
-      return failure('TEMPLATE_NOT_CONFIGURED', TEMPLATE_NOT_CONFIGURED_MESSAGE);
-    }
-    const requestedId = normalizeTemplateId(event && event.templateId);
-    if (!requestedId || requestedId !== configuredId) {
-      return failure('UNKNOWN_TEMPLATE', UNKNOWN_TEMPLATE_MESSAGE);
-    }
-    if (typeof (event && event.accepted) !== 'boolean') {
-      return failure('INVALID_ARGUMENT', 'accepted 需要是布尔值。');
-    }
-    const openid = await readContextOpenid();
-    if (!openid) {
-      return failure('UNAUTHENTICATED', '无法识别微信身份，请稍后重试。');
-    }
-    const existing = await repository.getUser(openid);
-    const result = applyAuthorization(existing, {
-      openid,
-      templateId: configuredId,
-      accepted: event.accepted === true,
-      now: now()
-    });
-    if (result.changed) {
-      await repository.saveUser(result.user);
-    }
-    return success({
-      accepted: result.accepted,
-      templateId: configuredId,
-      granted: result.quota.granted,
-      consumed: result.quota.consumed,
-      remaining: result.quota.remaining,
-      ...(result.quota.invalid === true ? { invalid: true } : {})
-    });
-  }
-
-  async function setReminder(event) {
-    if (
-      typeof repository.getFollow !== 'function' ||
-      typeof repository.saveFollow !== 'function'
-    ) {
-      throw new Error('repository does not support setReminder');
-    }
-    const subjectId = normalizeSubjectId(event && event.subjectId);
-    if (!subjectId) {
-      return failure('INVALID_ARGUMENT', 'subjectId 需要是有效的番剧 ID。');
-    }
-    if (typeof (event && event.remind) !== 'boolean') {
-      return failure('INVALID_ARGUMENT', 'remind 需要是布尔值。');
-    }
-    const openid = await readContextOpenid();
-    if (!openid) {
-      return failure('UNAUTHENTICATED', '无法识别微信身份，请稍后重试。');
-    }
-    const existing = await repository.getFollow(openid, subjectId);
-    if (!existing || typeof existing !== 'object') {
-      return failure('FOLLOW_NOT_FOUND', '请先收藏这部番，再设置提醒。');
-    }
-    if (event.remind === true && typeof repository.getSubjectById === 'function') {
-      const subject = await repository.getSubjectById(subjectId);
-      const ended = Boolean(subject) && (subject.airingStatus === 'ended' || subject.isAiring === false);
-      if (ended) {
-        return failure('REMINDER_NOT_AVAILABLE', '已完结番不再提供提醒。');
-      }
-    }
-    if (existing.remind === event.remind) {
-      return success({
-        subjectId,
-        remind: event.remind,
-        remindUpdatedAt: existing.remindUpdatedAt === undefined ? null : existing.remindUpdatedAt,
-        changed: false
-      });
-    }
-    const nowIso = now().toISOString();
-    const nextRecord = {
-      ...existing,
-      id: existing.id || makeFollowId(openid, subjectId),
-      openid,
-      subjectId,
-      remind: event.remind,
-      remindUpdatedAt: nowIso,
-      updatedAt: nowIso
-    };
-    await repository.saveFollow(nextRecord);
-    return success({
-      subjectId,
-      remind: event.remind,
-      remindUpdatedAt: nowIso,
-      changed: true
-    });
-  }
-
   async function handle(event) {
     const action = event && typeof event === 'object' ? event.action : undefined;
 
@@ -611,6 +442,9 @@ function createApiHandler(options) {
       }
       if (action === 'getWeek') {
         return await getWeek(event);
+      }
+      if (action === 'getNews') {
+        return await getNews();
       }
       if (action === 'search') {
         return await search(event);
@@ -626,15 +460,6 @@ function createApiHandler(options) {
       }
       if (action === 'unfollow') {
         return await unfollow(event);
-      }
-      if (action === 'getQuota') {
-        return await getQuota(event);
-      }
-      if (action === 'recordSubscription') {
-        return await recordSubscription(event);
-      }
-      if (action === 'setReminder') {
-        return await setReminder(event);
       }
       return failure('UNKNOWN_ACTION', '不支持的接口操作。');
     } catch (error) {

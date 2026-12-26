@@ -161,13 +161,10 @@ function interpretSuccess(data) {
   }
   const subject = sanitizeSubject(data.subject);
   const isFollowed = data.isFollowed === true;
-  const reminderAvailable = isFollowed && subject.status !== 'ended';
   return {
     ok: true,
     fromCache: data.fromCache === true,
     isFollowed,
-    reminderAvailable,
-    remind: reminderAvailable && data.remind === true,
     subject,
     episodes: data.episodes.filter((episode) => episode && typeof episode === 'object').map(sanitizeEpisode)
   };

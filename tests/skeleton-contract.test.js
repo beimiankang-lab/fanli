@@ -14,7 +14,7 @@ test('app.json declares the three tab pages, the search and detail subpages and 
   const app = readJson('miniprogram/app.json');
   const theme = readJson('miniprogram/theme.json');
   const expectedPages = [
-    'pages/today/index',
+    'pages/news/index',
     'pages/calendar/index',
     'pages/mine/index',
     'pages/search/index',
@@ -25,6 +25,8 @@ test('app.json declares the three tab pages, the search and detail subpages and 
   assert.equal(app.themeLocation, 'theme.json');
   assert.deepEqual(app.pages, expectedPages);
   assert.equal(app.tabBar.list.length, 3);
+  assert.deepEqual(app.tabBar.list.map((entry) => entry.text), ['资讯', '新番', '我的']);
+  assert.deepEqual(app.tabBar.list.map((entry) => entry.pagePath), ['pages/news/index', 'pages/calendar/index', 'pages/mine/index']);
   assert.deepEqual(Object.keys(theme.light).sort(), Object.keys(theme.dark).sort());
 
   for (const entry of app.tabBar.list) {
@@ -37,7 +39,7 @@ test('app.json declares the three tab pages, the search and detail subpages and 
     }
   }
 
-  for (const variable of ['tabTodayIcon', 'tabTodayIconActive', 'tabCalendarIcon', 'tabCalendarIconActive', 'tabMineIcon', 'tabMineIconActive']) {
+  for (const variable of ['tabNewsIcon', 'tabNewsIconActive', 'tabAnimeIcon', 'tabAnimeIconActive', 'tabMineIcon', 'tabMineIconActive']) {
     for (const mode of ['light', 'dark']) {
       const assetPath = theme[mode][variable];
       assert.ok(assetPath, `missing theme variable ${mode}.${variable}`);
@@ -57,16 +59,15 @@ test('project.config.json points WeChat DevTools at the mini program and cloud f
   assert.ok(fs.existsSync(path.join(ROOT, project.cloudfunctionRoot, 'api', 'package.json')));
 });
 
-test('brand config carries visible copy, a real placeholder icon, and non-secret template placeholders', () => {
+test('brand config carries visible copy and a real icon without reminder template settings', () => {
   const config = require('../miniprogram/config');
 
   assert.equal(config.brand.name, '番历');
   assert.equal(config.brand.slogan, '今天播什么，一眼就知道。');
   assert.ok(fs.existsSync(path.join(MINIPROGRAM, config.brand.icon)));
-  assert.deepEqual(Object.keys(config.subscribeTemplate.fields), ['name', 'episode', 'time']);
-  assert.equal(config.subscribeTemplate.id, '');
+  assert.equal('subscribeTemplate' in config, false);
 
-  for (const relativePath of ['assets/brand/icon.png', 'assets/tabbar/today-light.png', 'assets/tabbar/mine-dark-active.png']) {
+  for (const relativePath of ['assets/brand/icon.png', 'assets/tabbar/news-light.png', 'assets/tabbar/anime-dark.png', 'assets/tabbar/mine-dark-active.png']) {
     const buffer = fs.readFileSync(path.join(MINIPROGRAM, relativePath));
     assert.equal(buffer.subarray(1, 4).toString('ascii'), 'PNG', `${relativePath} is not PNG`);
   }

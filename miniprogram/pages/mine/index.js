@@ -5,17 +5,6 @@ const {
   interpretFollowsResult,
   interpretFollowMutationResult
 } = require('../../utils/follows-result');
-const {
-  FALLBACK_AUTHORIZATION_MESSAGE,
-  FALLBACK_REMINDER_MESSAGE,
-  getConfiguredTemplateId,
-  interpretAuthorizationResult,
-  interpretQuotaResult,
-  interpretReminderMutationResult,
-  requestTemplateAuthorization
-} = require('../../utils/reminder-result');
-
-const CLOUD_QUOTA_ERROR_MESSAGE = '没能读取提醒额度，请确认云环境 ID 与 api 已部署，然后重试。';
 
 const CLOUD_VIEWS = {
   idle: {
@@ -52,13 +41,6 @@ function cloudView(status, extra) {
   );
 }
 
-function callSetReminder(subjectId, remind) {
-  return Promise.resolve().then(() => wx.cloud.callFunction({
-    name: 'api',
-    data: { action: 'setReminder', subjectId, remind }
-  }));
-}
-
 Page({
   data: Object.assign(
     {
@@ -68,26 +50,13 @@ Page({
       followsCount: 0,
       followsMessage: '',
       unfollowBusyId: '',
-      unfollowMessage: '',
-      reminderBusyId: '',
-      reminderMessage: '',
-      quotaStatus: 'loading',
-      quotaConfigured: false,
-      quotaTemplateId: '',
-      quotaGranted: 0,
-      quotaConsumed: 0,
-      quotaRemaining: 0,
-      quotaInvalid: false,
-      quotaMessage: '',
-      renewBusy: false,
-      renewMessage: ''
+      unfollowMessage: ''
     },
     cloudView('idle')
   ),
 
   onShow() {
     this.loadFollows();
-    this.loadQuota();
   },
 
   loadFollows() {
@@ -145,258 +114,6 @@ Page({
     this.loadFollows();
   },
 
-  loadQuota() {
-    const requestId = (this._quotaRequestId || 0) + 1;
-    this._quotaRequestId = requestId;
-    this.setData({
-      quotaStatus: 'loading',
-      quotaInvalid: false,
-      quotaMessage: '',
-      renewBusy: false,
-      renewMessage: ''
-    });
-    if (!wx.cloud) {
-      this.setData({
-        quotaStatus: 'error',
-        quotaInvalid: false,
-        quotaMessage: '当前微信版本不支持云开发，请升级微信或开发者工具。'
-      });
-      return;
-    }
-    const templateId = getConfiguredTemplateId(config.subscribeTemplate);
-    const data = { action: 'getQuota' };
-    if (templateId) {
-      data.templateId = templateId;
-    }
-    wx.cloud.callFunction({
-      name: 'api',
-      data
-    }).then((res) => {
-      if (requestId !== this._quotaRequestId) {
-        return;
-      }
-      const outcome = interpretQuotaResult(res && res.result);
-      if (!outcome.ok) {
-        this.setData({
-          quotaStatus: 'error',
-          quotaConfigured: false,
-          quotaInvalid: false,
-          quotaMessage: outcome.message
-        });
-        return;
-      }
-      this.setData({
-        quotaStatus: 'ready',
-        quotaConfigured: outcome.configured === true,
-        quotaTemplateId: outcome.templateId,
-        quotaGranted: outcome.granted,
-        quotaConsumed: outcome.consumed,
-        quotaRemaining: outcome.remaining,
-        quotaInvalid: outcome.invalid === true,
-        quotaMessage: outcome.configured ? '' : outcome.message
-      });
-    }).catch((error) => {
-      if (requestId !== this._quotaRequestId) {
-        return;
-      }
-      console.error('[mine] 读取提醒额度失败', error);
-      this.setData({
-        quotaStatus: 'error',
-        quotaConfigured: false,
-        quotaInvalid: false,
-        quotaMessage: CLOUD_QUOTA_ERROR_MESSAGE
-      });
-    });
-  },
-
-  retryQuota() {
-    this.loadQuota();
-  },
-
-  updateFollowItem(subjectId, patch) {
-    const followsItems = (this.data.followsItems || []).map((item) => (
-      item.subjectId === subjectId ? Object.assign({}, item, patch) : item
-    ));
-    this.setData({ followsItems });
-  },
-
-  handleReminderToggle(event) {
-    const subjectId = event && event.currentTarget && event.currentTarget.dataset
-      ? event.currentTarget.dataset.subjectId
-      : '';
-    const desired = Boolean(event && event.detail && event.detail.value);
-    const item = (this.data.followsItems || []).find((entry) => entry.subjectId === subjectId);
-    if (!item || item.isEnded) {
-      return;
-    }
-    const current = item.remind === true;
-    if (
-      desired === current ||
-      this.data.reminderBusyId ||
-      this.data.unfollowBusyId
-    ) {
-      this.updateFollowItem(subjectId, { remind: current });
-      return;
-    }
-    if (!wx.cloud) {
-      this.updateFollowItem(subjectId, { remind: current });
-      this.setData({ reminderMessage: FALLBACK_REMINDER_MESSAGE });
-      return;
-    }
-
-    const requestId = this._followsRequestId || 0;
-    const isStale = () => requestId !== (this._followsRequestId || 0);
-    if (!desired) {
-      this.setData({ reminderBusyId: subjectId, reminderMessage: '' });
-      return callSetReminder(subjectId, false).then((response) => {
-        if (isStale()) {
-          return;
-        }
-        const outcome = interpretReminderMutationResult(response && response.result);
-        if (!outcome.ok) {
-          this.updateFollowItem(subjectId, { remind: true });
-          this.setData({ reminderBusyId: '', reminderMessage: outcome.message });
-          return;
-        }
-        this.updateFollowItem(subjectId, { remind: outcome.remind === true });
-        this.setData({ reminderBusyId: '', reminderMessage: '' });
-      }).catch((error) => {
-        if (isStale()) {
-          return;
-        }
-        console.error('[mine] 关闭提醒失败', error);
-        this.updateFollowItem(subjectId, { remind: true });
-        this.setData({ reminderBusyId: '', reminderMessage: FALLBACK_REMINDER_MESSAGE });
-      });
-    }
-
-    const templateId = getConfiguredTemplateId(config.subscribeTemplate);
-    this.updateFollowItem(subjectId, { remind: false });
-    this.setData({ reminderBusyId: subjectId, reminderMessage: '' });
-    return requestTemplateAuthorization(templateId, wx).then((authorization) => {
-      if (isStale()) {
-        return null;
-      }
-      if (!authorization.ok || !authorization.accepted) {
-        this.updateFollowItem(subjectId, { remind: false });
-        this.setData({
-          reminderBusyId: '',
-          reminderMessage: authorization.ok ? '' : authorization.message
-        });
-        return null;
-      }
-      return wx.cloud.callFunction({
-        name: 'api',
-        data: { action: 'recordSubscription', templateId, accepted: true }
-      }).then((response) => {
-        if (isStale()) {
-          return null;
-        }
-        const recorded = interpretAuthorizationResult(response && response.result);
-        if (!recorded.ok || !recorded.accepted) {
-          this.updateFollowItem(subjectId, { remind: false });
-          this.setData({
-            reminderBusyId: '',
-            reminderMessage: recorded.ok ? FALLBACK_AUTHORIZATION_MESSAGE : recorded.message
-          });
-          return null;
-        }
-        this.setData({
-          quotaStatus: 'ready',
-          quotaConfigured: true,
-          quotaTemplateId: templateId,
-          quotaGranted: recorded.granted,
-          quotaConsumed: recorded.consumed,
-          quotaRemaining: recorded.remaining,
-          quotaInvalid: recorded.invalid === true,
-          quotaMessage: ''
-        });
-        return callSetReminder(subjectId, true).then((reminderResponse) => {
-          if (isStale()) {
-            return;
-          }
-          const outcome = interpretReminderMutationResult(reminderResponse && reminderResponse.result);
-          if (!outcome.ok) {
-            this.updateFollowItem(subjectId, { remind: false });
-            this.setData({ reminderBusyId: '', reminderMessage: outcome.message });
-            return;
-          }
-          this.updateFollowItem(subjectId, { remind: outcome.remind === true });
-          this.setData({ reminderBusyId: '', reminderMessage: '' });
-        });
-      });
-    }).catch((error) => {
-      if (isStale()) {
-        return;
-      }
-      console.error('[mine] 开启提醒失败', error);
-      this.updateFollowItem(subjectId, { remind: false });
-      this.setData({ reminderBusyId: '', reminderMessage: FALLBACK_REMINDER_MESSAGE });
-    });
-  },
-
-  handleRenew() {
-    if (this.data.renewBusy) {
-      return;
-    }
-    const requestId = this._quotaRequestId || 0;
-    const isStale = () => requestId !== (this._quotaRequestId || 0);
-    const templateId = this.data.quotaTemplateId || getConfiguredTemplateId(config.subscribeTemplate);
-    if (!this.data.quotaConfigured || !templateId) {
-      return;
-    }
-    if (!wx.cloud) {
-      this.setData({ renewMessage: FALLBACK_AUTHORIZATION_MESSAGE });
-      return;
-    }
-    this.setData({ renewBusy: true, renewMessage: '' });
-    return requestTemplateAuthorization(templateId, wx).then((authorization) => {
-      if (isStale()) {
-        return null;
-      }
-      if (!authorization.ok || !authorization.accepted) {
-        this.setData({
-          renewBusy: false,
-          renewMessage: authorization.ok ? '' : authorization.message
-        });
-        return null;
-      }
-      return wx.cloud.callFunction({
-        name: 'api',
-        data: { action: 'recordSubscription', templateId, accepted: true }
-      }).then((response) => {
-        if (isStale()) {
-          return;
-        }
-        const outcome = interpretAuthorizationResult(response && response.result);
-        if (!outcome.ok || !outcome.accepted) {
-          this.setData({
-            renewBusy: false,
-            renewMessage: outcome.ok ? FALLBACK_AUTHORIZATION_MESSAGE : outcome.message
-          });
-          return;
-        }
-        this.setData({
-          renewBusy: false,
-          renewMessage: '',
-          quotaStatus: 'ready',
-          quotaConfigured: true,
-          quotaGranted: outcome.granted,
-          quotaConsumed: outcome.consumed,
-          quotaRemaining: outcome.remaining,
-          quotaInvalid: outcome.invalid === true,
-          quotaMessage: ''
-        });
-      });
-    }).catch((error) => {
-      if (isStale()) {
-        return;
-      }
-      console.error('[mine] 续订提醒失败', error);
-      this.setData({ renewBusy: false, renewMessage: FALLBACK_AUTHORIZATION_MESSAGE });
-    });
-  },
-
   goSearch() {
     wx.navigateTo({ url: '/pages/search/index' });
   },
@@ -415,7 +132,7 @@ Page({
     const subjectId = event && event.currentTarget && event.currentTarget.dataset
       ? event.currentTarget.dataset.subjectId
       : '';
-    if (!subjectId || this.data.unfollowBusyId || this.data.reminderBusyId) {
+    if (!subjectId || this.data.unfollowBusyId) {
       return;
     }
     if (!wx.cloud) {

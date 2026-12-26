@@ -1,6 +1,6 @@
 {
   "pages": [
-    "pages/today/index",
+    "pages/news/index",
     "pages/calendar/index",
     "pages/mine/index",
     "pages/search/index",
@@ -22,16 +22,16 @@
     "borderStyle": "@tabBorderStyle",
     "list": [
       {
-        "pagePath": "pages/today/index",
-        "text": "今日",
-        "iconPath": "@tabTodayIcon",
-        "selectedIconPath": "@tabTodayIconActive"
+        "pagePath": "pages/news/index",
+        "text": "资讯",
+        "iconPath": "@tabNewsIcon",
+        "selectedIconPath": "@tabNewsIconActive"
       },
       {
         "pagePath": "pages/calendar/index",
-        "text": "日历",
-        "iconPath": "@tabCalendarIcon",
-        "selectedIconPath": "@tabCalendarIconActive"
+        "text": "新番",
+        "iconPath": "@tabAnimeIcon",
+        "selectedIconPath": "@tabAnimeIconActive"
       },
       {
         "pagePath": "pages/mine/index",

@@ -2,7 +2,7 @@
   "name": "fanli",
   "version": "0.1.0",
   "private": true,
-  "description": "番历：日本连载番放送日历、追番与提醒（原生微信小程序 + 微信云开发）",
+  "description": "番历：动漫资讯、日本新番放送日历与我的追番（原生微信小程序 + 微信云开发）",
   "scripts": {
     "test": "node --test",
     "init:cloud": "node scripts/init-cloud.js",

@@ -45,19 +45,6 @@ function positiveInteger(value) {
   return integer > 0 ? integer : null;
 }
 
-function normalizeSubjectIds(values) {
-  const result = [];
-  const seen = new Set();
-  (Array.isArray(values) ? values : []).forEach((value) => {
-    const id = normalizeSubjectId(value);
-    if (id && !seen.has(id)) {
-      seen.add(id);
-      result.push(id);
-    }
-  });
-  return result;
-}
-
 function makeFollowId(openid, subjectId) {
   const owner = textOrEmpty(openid);
   const id = normalizeSubjectId(subjectId) || textOrEmpty(subjectId);
@@ -77,9 +64,7 @@ function createFollowRecord(input) {
     id: makeFollowId(openid, subjectId),
     openid,
     subjectId,
-    remind: false,
     followedAt: nowIso,
-    remindUpdatedAt: null,
     updatedAt: nowIso
   };
 }
@@ -244,11 +229,7 @@ function presentFollowItem(follow, subject, episodes, now) {
     status,
     statusLabel: STATUS_LABELS[status] || '状态未定',
     isEnded,
-    remind: raw.remind === true,
     followedAt: textOrEmpty(raw.followedAt),
-    remindUpdatedAt: raw.remindUpdatedAt === null || raw.remindUpdatedAt === undefined
-      ? null
-      : textOrEmpty(raw.remindUpdatedAt),
     nextEpisode,
     nextEpisodeText,
     onsiteStatus: onsite.status,
@@ -341,33 +322,6 @@ function buildFollowItems(input) {
     .filter(Boolean);
 }
 
-function filterAiringItems(items, followedSubjectIds, followedOnly) {
-  const list = Array.isArray(items) ? items : [];
-  if (followedOnly !== true) {
-    return list.slice();
-  }
-  const followed = new Set(normalizeSubjectIds(followedSubjectIds));
-  return list.filter((item) => item && followed.has(textOrEmpty(item.subjectId)));
-}
-
-function filterWeekView(view, followedSubjectIds, followedOnly) {
-  const source = view && typeof view === 'object' ? view : {};
-  const ids = normalizeSubjectIds(followedSubjectIds);
-  const days = (Array.isArray(source.days) ? source.days : []).map((day) => {
-    const items = filterAiringItems(day && day.items, ids, followedOnly);
-    return {
-      ...day,
-      items,
-      count: items.length
-    };
-  });
-  return {
-    ...source,
-    days,
-    totalCount: days.reduce((sum, day) => sum + day.count, 0)
-  };
-}
-
 module.exports = {
   ENDED_NEXT_EPISODE_LABEL,
   NO_NEXT_EPISODE_LABEL,
@@ -375,11 +329,8 @@ module.exports = {
   buildFollowItems,
   createFollowRecord,
   deriveNextEpisode,
-  filterAiringItems,
-  filterWeekView,
   makeFollowId,
   makeEpisodeLabel,
-  normalizeFollowedSubjectIds: normalizeSubjectIds,
   normalizeSubjectId,
   presentFollowItem,
   resolveAiringStatus

@@ -9,7 +9,6 @@ const {
   mergeSnapshotSubject,
   mergeSnapshotEpisode
 } = require('./shared/snapshot');
-const templateConfig = require('./template-config');
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 
@@ -97,7 +96,6 @@ const api = createApiHandler({
   },
   searchSource: createBangumiSearchSource(),
   detailSource: createBangumiDetailSource(),
-  templateConfig,
   repository: {
     async saveHandshake(handshakeAt) {
       await db.collection('meta').doc('handshake').set({
@@ -179,22 +177,6 @@ const api = createApiHandler({
       return fetchAllPages(() => db.collection('follows').where({ openid }));
     },
 
-    async listFollowedSubjectIds(openid) {
-      const rows = await fetchAllPages(() => db.collection('follows').where({ openid }));
-      const ids = [];
-      const seen = new Set();
-      rows.forEach((row) => {
-        const subjectId = row && row.subjectId !== undefined && row.subjectId !== null
-          ? String(row.subjectId)
-          : '';
-        if (subjectId && !seen.has(subjectId)) {
-          seen.add(subjectId);
-          ids.push(subjectId);
-        }
-      });
-      return ids;
-    },
-
     async saveFollow(record) {
       await upsertDocument('follows', record);
     },
@@ -209,22 +191,6 @@ const api = createApiHandler({
         }
         throw error;
       }
-    },
-
-    async getUser(openid) {
-      try {
-        const result = await db.collection('users').doc(String(openid)).get();
-        return result && result.data ? result.data : null;
-      } catch (error) {
-        if (isDocumentNotFound(error)) {
-          return null;
-        }
-        throw error;
-      }
-    },
-
-    async saveUser(record) {
-      await upsertDocument('users', record);
     },
 
     async upsertDetailSubject(subject) {

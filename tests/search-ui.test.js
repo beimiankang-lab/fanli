@@ -81,19 +81,24 @@ test('client interpreter distinguishes failure from a successful empty result', 
   });
 });
 
-test('search page is registered and both today and calendar expose a discoverable search entry', () => {
+test('search page is registered and calendar and mine expose discoverable search entries', () => {
   const app = JSON.parse(read('miniprogram/app.json'));
   assert.ok(app.pages.includes('pages/search/index'));
-  assert.equal(app.pages.includes('pages/search/index'), true);
 
-  for (const page of ['today', 'calendar']) {
-    const wxml = read(`miniprogram/pages/${page}/index.wxml`);
-    const js = read(`miniprogram/pages/${page}/index.js`);
-    const wxss = read(`miniprogram/pages/${page}/index.wxss`);
-    assert.match(wxml, /class="search-entry-btn"[^>]*bindtap="goSearch"[^>]*aria-label="搜索番剧"/);
-    assert.match(js, /goSearch\(\)[\s\S]*wx\.navigateTo\(\{ url: '\/pages\/search\/index' \}\)/);
-    assert.match(wxss, /\.search-entry-btn\s*\{/);
-  }
+  const calendarWxml = read('miniprogram/pages/calendar/index.wxml');
+  const calendarJs = read('miniprogram/pages/calendar/index.js');
+  const calendarWxss = read('miniprogram/pages/calendar/index.wxss');
+  assert.match(calendarWxml, /class="search-entry-btn"[^>]*bindtap="goSearch"[^>]*aria-label="搜索番剧"/);
+  assert.match(calendarJs, /goSearch\(\)[\s\S]*wx\.navigateTo\(\{ url: '\/pages\/search\/index' \}\)/);
+  assert.match(calendarWxss, /\.search-entry-btn\s*\{/);
+
+  const mineWxml = read('miniprogram/pages/mine/index.wxml');
+  const mineJs = read('miniprogram/pages/mine/index.js');
+  assert.match(mineWxml, /去搜索想追的番/);
+  assert.match(mineWxml, /再去找一部/);
+  assert.match(mineWxml, /bindtap="goSearch"/);
+  assert.match(mineJs, /goSearch\(\)[\s\S]*wx\.navigateTo\(\{ url: '\/pages\/search\/index' \}\)/);
+  assert.equal(fs.existsSync(path.join(ROOT, 'miniprogram/pages/today/index.js')), false);
 });
 
 test('search page uses cloud proxy only and contains input, distinct states, retry and subject ids', () => {

@@ -1,10 +1,10 @@
 <view class="page calendar-page">
   <view class="page-intro">
     <view class="page-topline">
-      <text class="eyebrow">CALENDAR · 周日历</text>
+      <text class="eyebrow">NEW ANIME · 新番放送</text>
       <button class="search-entry-btn" hover-class="is-pressed" bindtap="goSearch" aria-label="搜索番剧">搜索</button>
     </view>
-    <text class="page-title">一周安排，一眼看清。</text>
+    <text class="page-title">新番何时播，一眼看清。</text>
     <text class="page-subtitle">从周一到周日，把这一周的放送排得明明白白。今天会亮起来，每一天都能点开细看。</text>
   </view>
 
@@ -54,14 +54,6 @@
       </view>
     </view>
 
-    <view class="card filter-bar">
-      <view class="filter-copy">
-        <text class="filter-title">只看我追的</text>
-        <text class="filter-desc">{{filterDescription}}</text>
-      </view>
-      <button class="filter-toggle {{followedOnly ? 'filter-toggle-on' : ''}}" hover-class="is-pressed" bindtap="toggleFollowedOnly" aria-label="{{followedOnly ? '关闭只看我追的' : '开启只看我追的'}}">{{followedOnly ? '已开启' : '未开启'}}</button>
-    </view>
-
     <view class="card placeholder-card calendar-list-card">
       <view class="list-heading">
         <text class="section-title">{{selectedWeekdayLabel}} · {{selectedDateLabel}}</text>
@@ -89,13 +81,7 @@
         </view>
         <text class="section-title">{{emptyTitle}}</text>
         <text class="body-copy placeholder-copy placeholder-copy-plain">{{emptyCopy}}</text>
-        <block wx:if="{{followedOnly && !hasFollows}}">
-          <button class="btn btn-primary day-empty-btn" hover-class="is-pressed" bindtap="goSearch">去搜索想追的番</button>
-          <button class="btn btn-secondary day-empty-btn" hover-class="is-pressed" bindtap="clearFollowedOnly">关闭筛选，查看全部</button>
-        </block>
-        <block wx:elif="{{followedOnly}}">
-          <button class="btn btn-secondary day-empty-btn" hover-class="is-pressed" bindtap="clearFollowedOnly">关闭筛选，查看全部</button>
-        </block>
+        <button class="btn btn-primary day-empty-btn" hover-class="is-pressed" bindtap="goSearch">搜索更多番剧</button>
       </view>
 
       <block wx:else>

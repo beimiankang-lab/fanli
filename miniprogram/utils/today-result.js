@@ -1,5 +1,4 @@
 const { normalizeAiringItem, presentSync } = require('./airing-view');
-const { normalizeFollowedSubjectIds } = require('./follows-result');
 
 const DEFAULT_ERROR_MESSAGE = '没能获取今日放送，请稍后重试。';
 
@@ -22,7 +21,6 @@ function interpretTodayResult(result) {
     dateLabel: typeof data.dateLabel === 'string' ? data.dateLabel.trim() : '',
     items,
     count: items.length,
-    followedSubjectIds: normalizeFollowedSubjectIds(data.followedSubjectIds),
     ...sync
   };
 }

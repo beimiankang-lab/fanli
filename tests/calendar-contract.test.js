@@ -39,11 +39,9 @@ test('calendar page has a real week request, day selection, week switching and a
   assert.match(wxss, /@import "\.\.\/\.\.\/styles\/airing-list\.wxss";/);
 });
 
-test('calendar and Today share one airing-list stylesheet and one client normalizer', () => {
-  assert.match(read('miniprogram/pages/today/index.wxss'), /@import "\.\.\/\.\.\/styles\/airing-list\.wxss";/);
-  const todayResult = read('miniprogram/utils/today-result.js');
+test('calendar uses the shared airing-list stylesheet and client normalizer, and the retired Today page is gone', () => {
+  assert.equal(fs.existsSync(path.join(ROOT, 'miniprogram/pages/today/index.wxss')), false);
   const calendarResult = read('miniprogram/utils/calendar-result.js');
-  assert.match(todayResult, /require\('\.\/airing-view'\)/);
   assert.match(calendarResult, /require\('\.\/airing-view'\)/);
   const sharedStyles = read('miniprogram/styles/airing-list.wxss');
   for (const className of ['airing-row', 'airing-cover', 'airing-name', 'airing-episode', 'airing-time', 'sync-row', 'skeleton-row']) {
@@ -51,7 +49,7 @@ test('calendar and Today share one airing-list stylesheet and one client normali
   }
 });
 
-test('calendar page never calls a third-party API or reads detail pages, and month view stays out of scope', () => {
+test('calendar page never calls a third-party API or reads detail pages, with follow filtering and month view out of scope', () => {
   for (const relativePath of [
     'miniprogram/pages/calendar/index.js',
     'miniprogram/pages/calendar/index.wxml',
@@ -63,8 +61,6 @@ test('calendar page never calls a third-party API or reads detail pages, and mon
   }
   const js = read('miniprogram/pages/calendar/index.js');
   assert.equal(/getSubjectDetail|getDetail/.test(js), false);
-  assert.match(js, /filterWeekDays/);
-  assert.match(js, /describeAiringFilter/);
-  assert.match(read('miniprogram/pages/calendar/index.wxml'), /只看我追的/);
-  assert.match(read('miniprogram/pages/calendar/index.wxml'), /bindtap="toggleFollowedOnly"/);
+  assert.doesNotMatch(js, /filterWeekDays|describeAiringFilter|toggleFollowedOnly/);
+  assert.doesNotMatch(read('miniprogram/pages/calendar/index.wxml'), /只看我追的|toggleFollowedOnly/);
 });

@@ -26,9 +26,16 @@ jobs:
       - name: 安装快照构建依赖
         run: npm ci
 
+      - name: 下载上一版快照（资讯抓取失败时保留旧资讯）
+        run: |
+          curl -fsSL --max-time 30 \
+            "https://raw.githubusercontent.com/${{ github.repository }}/snapshot/snapshots/airing-latest.json" \
+            -o "$RUNNER_TEMP/previous-airing-snapshot.json" || true
+
       - name: 从公开数据源生成快照
         env:
           SNAPSHOT_SOURCE: public
+          PREVIOUS_SNAPSHOT_FILE: ${{ runner.temp }}/previous-airing-snapshot.json
         run: |
           node scripts/build-airing-snapshot.js "$RUNNER_TEMP/airing-snapshot.json"
 

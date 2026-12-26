@@ -395,7 +395,7 @@ test('detail page refresh failures keep cached content and show a notice; initia
 
   missing.goBack();
   assert.equal(harness.calls.navigateBack, 1);
-  assert.deepEqual(harness.calls.switchTab, ['/pages/today/index']);
+  assert.deepEqual(harness.calls.switchTab, ['/pages/calendar/index']);
 });
 
 test('detail page markup covers loading, empty episodes, not-found, error, every section, folding, source and refresh controls', () => {
@@ -429,7 +429,7 @@ test('detail page markup covers loading, empty episodes, not-found, error, every
   assert.match(js, /action: 'getDetail'/);
   assert.match(js, /data\.refresh = true/);
   assert.match(js, /wx\.navigateBack/);
-  assert.match(js, /wx\.switchTab\(\{ url: '\/pages\/today\/index' \}\)/);
+  assert.match(js, /wx\.switchTab\(\{ url: '\/pages\/calendar\/index' \}\)/);
   assert.doesNotMatch(js, /wx\.request|api\.bgm\.tv|https?:\/\//);
   assert.match(wxss, /\.detail-page\s*\{/);
   assert.match(wxss, /\.detail-cover\s*\{/);
@@ -437,15 +437,11 @@ test('detail page markup covers loading, empty episodes, not-found, error, every
   assert.match(wxss, /\.episode-row\s*\{/);
 });
 
-test('search, today and calendar open the detail page with the selected subject id and pressed feedback', () => {
+test('search and calendar open the detail page with the selected subject id and pressed feedback', () => {
   const expectations = {
     search: {
       dataset: 'data-subject-id="{{item.id}}"',
       pressed: 'result-row-pressed'
-    },
-    today: {
-      dataset: 'data-subject-id="{{item.subjectId}}"',
-      pressed: 'airing-row-pressed'
     },
     calendar: {
       dataset: 'data-subject-id="{{item.subjectId}}"',

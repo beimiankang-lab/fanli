@@ -60,34 +60,12 @@
         hover-class="is-pressed"
         bindtap="handleFollowToggle"
         loading="{{followBusy}}"
-        disabled="{{followBusy || reminderBusy}}"
+        disabled="{{followBusy}}"
         aria-label="{{isFollowed ? '取消收藏这部番' : '收藏这部番'}}"
       >{{followBusy ? '处理中…' : (isFollowed ? '已收藏 · 取消收藏' : '收藏这部番')}}</button>
       <text class="detail-follow-hint">{{isFollowed ? '已同步到你的微信账号，可在“我的”里查看追番。' : '收藏后可在“我的”里集中查看它的下一集。'}}</text>
       <view class="notice notice-error detail-follow-notice" wx:if="{{followMessage}}">
         <text class="notice-text">{{followMessage}}</text>
-      </view>
-    </view>
-
-    <view class="detail-reminder-bar">
-      <text class="detail-reminder-hint" wx:if="{{!isFollowed}}">收藏这部番后，可以为它单独打开开播提醒。</text>
-      <text class="detail-reminder-hint" wx:elif="{{!reminderAvailable}}">这部番已完结，不再提供开播提醒。</text>
-      <view class="detail-reminder-main" wx:else>
-        <view class="detail-reminder-copy">
-          <text class="detail-reminder-title">开播提醒</text>
-          <text class="detail-reminder-hint">{{remind ? '已开启，上新的一集前会提醒你。' : '为这部番单独打开提醒。'}}</text>
-        </view>
-        <switch
-          class="detail-reminder-switch"
-          checked="{{remind}}"
-          disabled="{{reminderBusy || followBusy}}"
-          color="#D65A46"
-          bindchange="handleReminderToggle"
-          aria-label="这部番的开播提醒开关"
-        ></switch>
-      </view>
-      <view class="notice notice-error detail-follow-notice" wx:if="{{reminderMessage}}">
-        <text class="notice-text">{{reminderMessage}}</text>
       </view>
     </view>
 

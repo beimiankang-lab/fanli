@@ -26,19 +26,6 @@ function normalizeSubjectId(value) {
   return /^[1-9]\d*$/.test(text) ? text : null;
 }
 
-function normalizeFollowedSubjectIds(values) {
-  const result = [];
-  const seen = new Set();
-  (Array.isArray(values) ? values : []).forEach((value) => {
-    const id = normalizeSubjectId(value);
-    if (id && !seen.has(id)) {
-      seen.add(id);
-      result.push(id);
-    }
-  });
-  return result;
-}
-
 function positiveInteger(value) {
   if (value === null || value === undefined || value === '') {
     return null;
@@ -112,9 +99,7 @@ function sanitizeFollowItem(raw) {
     status,
     statusLabel: textOrEmpty(raw.statusLabel) || STATUS_LABELS[status],
     isEnded,
-    remind: raw.remind === true,
     followedAt: textOrEmpty(raw.followedAt),
-    remindUpdatedAt: textOrEmpty(raw.remindUpdatedAt),
     nextEpisode,
     nextEpisodeText,
     ...(hasOnsite ? { onsiteStatus, onsiteLabel } : {})
@@ -133,13 +118,9 @@ function interpretFollowsResult(result) {
     return { ok: false, message: '云端返回了无法识别的追番数据，请稍后重试。' };
   }
   const items = data.items.map(sanitizeFollowItem).filter(Boolean);
-  const rawIds = Array.isArray(data.followedSubjectIds)
-    ? data.followedSubjectIds
-    : items.map((item) => item.subjectId);
   return {
     ok: true,
     items,
-    followedSubjectIds: normalizeFollowedSubjectIds(rawIds),
     count: items.length
   };
 }
@@ -157,52 +138,16 @@ function interpretFollowMutationResult(result) {
   return {
     ok: true,
     followed: result.data.followed,
-    subjectId: textOrEmpty(result.data.subjectId),
-    remind: result.data.remind === true
+    subjectId: textOrEmpty(result.data.subjectId)
   };
-}
-
-function filterAiringRows(items, followedSubjectIds, followedOnly) {
-  const list = Array.isArray(items) ? items : [];
-  if (followedOnly !== true) {
-    return list.slice();
-  }
-  const followed = new Set(normalizeFollowedSubjectIds(followedSubjectIds));
-  return list.filter((item) => item && followed.has(textOrEmpty(item.subjectId)));
-}
-
-function filterWeekDays(days, followedSubjectIds, followedOnly) {
-  const list = Array.isArray(days) ? days : [];
-  return list.map((day) => {
-    const items = filterAiringRows(day && day.items, followedSubjectIds, followedOnly);
-    return {
-      ...day,
-      items,
-      count: items.length
-    };
-  });
-}
-
-function describeAiringFilter(followedOnly, hasFollows) {
-  if (!followedOnly && !hasFollows) {
-    return '还没有收藏番剧，先看看全部连载番';
-  }
-  if (followedOnly && !hasFollows) {
-    return '已开启，但还没有收藏番剧';
-  }
-  return followedOnly ? '已开启，仅展示已收藏番的放送' : '关闭中，展示全部连载番';
 }
 
 module.exports = {
   FALLBACK_FOLLOWS_MESSAGE,
   FALLBACK_MUTATION_MESSAGE,
   STATUS_LABELS,
-  describeAiringFilter,
-  filterAiringRows,
-  filterWeekDays,
   interpretFollowMutationResult,
   interpretFollowsResult,
-  normalizeFollowedSubjectIds,
   normalizeNextEpisode,
   sanitizeFollowItem
 };

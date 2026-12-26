@@ -7,17 +7,14 @@ const {
   buildFollowItems,
   createFollowRecord,
   deriveNextEpisode,
-  filterAiringItems,
-  filterWeekView,
   makeFollowId,
-  normalizeFollowedSubjectIds,
   normalizeSubjectId,
   presentFollowItem
 } = require('../shared/follows');
 
 const NOW = new Date('2026-12-25T04:00:00.000Z'); // Beijing: 2026-12-25 12:00
 
-test('follow records default reminders to off and require an owner, a valid subject id and a valid timestamp', () => {
+test('follow records require an owner, a valid subject id and a valid timestamp', () => {
   assert.equal(makeFollowId(' openid-A ', ' 101 '), 'openid-A_101');
   assert.equal(normalizeSubjectId('101'), '101');
   assert.equal(normalizeSubjectId(101), '101');
@@ -31,9 +28,7 @@ test('follow records default reminders to off and require an owner, a valid subj
     id: 'openid-A_101',
     openid: 'openid-A',
     subjectId: '101',
-    remind: false,
     followedAt: '2026-12-25T04:00:00.000Z',
-    remindUpdatedAt: null,
     updatedAt: '2026-12-25T04:00:00.000Z'
   });
 
@@ -107,9 +102,7 @@ test('deriveNextEpisode picks the earliest un-aired episode, preserving exact ti
 test('presentFollowItem stays honest for ended, missing and sparse subjects while keeping the required list fields', () => {
   const follow = {
     subjectId: '101',
-    followedAt: '2026-12-24T16:00:00.000Z',
-    remind: false,
-    remindUpdatedAt: null
+    followedAt: '2026-12-24T16:00:00.000Z'
   };
   const airing = presentFollowItem(follow, {
     id: '101',
@@ -128,13 +121,11 @@ test('presentFollowItem stays honest for ended, missing and sparse subjects whil
   assert.equal(airing.status, 'airing');
   assert.equal(airing.statusLabel, '连载中');
   assert.equal(airing.isEnded, false);
-  assert.equal(airing.remind, false);
   assert.equal(airing.followedAt, '2026-12-24T16:00:00.000Z');
-  assert.equal(airing.remindUpdatedAt, null);
   assert.equal(airing.nextEpisode.episodeId, 'ep-7');
   assert.equal(airing.nextEpisodeText, '第7话 · 2026-12-25 · 具体时刻未定');
 
-  const ended = presentFollowItem({ subjectId: 202, remind: true }, {
+  const ended = presentFollowItem({ subjectId: 202 }, {
     id: '202',
     name: '終わった',
     nameCn: '完结番',
@@ -148,7 +139,6 @@ test('presentFollowItem stays honest for ended, missing and sparse subjects whil
   assert.equal(ended.status, 'ended');
   assert.equal(ended.statusLabel, '已完结');
   assert.equal(ended.isEnded, true);
-  assert.equal(ended.remind, true);
   assert.equal(ended.nextEpisode, null);
   assert.equal(ended.nextEpisodeText, ENDED_NEXT_EPISODE_LABEL);
   assert.equal(ended.nextEpisodeText, '已完结，不再有下一集');
@@ -183,9 +173,9 @@ test('presentFollowItem stays honest for ended, missing and sparse subjects whil
 test('buildFollowItems orders by follow time, deduplicates subjects and joins episodes for each subject', () => {
   const items = buildFollowItems({
     follows: [
-      { subjectId: 101, followedAt: '2026-12-24T16:00:00.000Z', remind: false },
-      { subjectId: 202, followedAt: '2026-12-25T03:00:00.000Z', remind: true },
-      { subjectId: '101', followedAt: '2026-12-25T03:30:00.000Z', remind: true },
+      { subjectId: 101, followedAt: '2026-12-24T16:00:00.000Z' },
+      { subjectId: 202, followedAt: '2026-12-25T03:00:00.000Z' },
+      { subjectId: '101', followedAt: '2026-12-25T03:30:00.000Z' },
       null,
       { subjectId: 'bad' }
     ],
@@ -204,45 +194,10 @@ test('buildFollowItems orders by follow time, deduplicates subjects and joins ep
   });
 
   assert.deepEqual(items.map((item) => item.subjectId), ['202', '101']);
-  assert.equal(items[0].remind, true);
   assert.equal(items[0].statusLabel, '已完结');
   assert.equal(items[0].nextEpisode, null);
   assert.equal(items[0].nextEpisodeText, ENDED_NEXT_EPISODE_LABEL);
-  assert.equal(items[1].remind, false, 'the first follow record wins over a duplicate');
   assert.equal(items[1].nextEpisode.episodeId, 'ep-5');
   assert.equal(items[1].nextEpisodeText, '第5话 · 2026-12-25 · 具体时刻未定');
   assert.throws(() => buildFollowItems({ follows: [], subjects: [], now: null }), TypeError);
-});
-
-test('follow filters return new collections and recompute the week counts without touching the source view', () => {
-  const items = [
-    { subjectId: '101', name: 'A' },
-    { subjectId: 202, name: 'B' },
-    { subjectId: '303', name: 'C' }
-  ];
-  assert.deepEqual(normalizeFollowedSubjectIds([101, '101', '0', null, '002', ' 202 ']), ['101', '202']);
-
-  const selected = filterAiringItems(items, ['101', 303], true);
-  assert.deepEqual(selected.map((item) => item.subjectId), ['101', '303']);
-  const all = filterAiringItems(items, ['101'], false);
-  assert.equal(all.length, 3);
-  assert.notEqual(all, items);
-  assert.deepEqual(filterAiringItems(null, ['101'], true), []);
-
-  const view = {
-    weekStart: '2026-12-21',
-    days: [
-      { dateKey: '2026-12-21', items: [items[0], items[1]], count: 2 },
-      { dateKey: '2026-12-22', items: [], count: 0 },
-      { dateKey: '2026-12-23', items: [items[2]], count: 1 }
-    ],
-    totalCount: 3
-  };
-  const filtered = filterWeekView(view, ['101', '303'], true);
-  assert.deepEqual(filtered.days.map((day) => day.count), [1, 0, 1]);
-  assert.equal(filtered.totalCount, 2);
-  assert.equal(filtered.weekStart, view.weekStart);
-  assert.deepEqual(view.days.map((day) => day.count), [2, 0, 1], 'source view is not mutated');
-  assert.equal(view.totalCount, 3);
-  assert.equal(filterWeekView(view, [], false).totalCount, 3);
 });

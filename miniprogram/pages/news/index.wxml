@@ -1,0 +1,90 @@
+<view class="page news-page">
+  <view class="page-intro">
+    <text class="eyebrow">ANIME NEWS · 动漫资讯</text>
+    <text class="page-title">今天，动漫圈有什么新鲜事。</text>
+    <text class="page-subtitle">来自巴哈姆特 GNN 动漫分类的资讯整理：标题、摘要和原文链接都在这里。</text>
+  </view>
+
+  <view class="card news-source-card" wx:if="{{sourceLabel}}">
+    <view class="news-source-main">
+      <view class="news-source-dot"></view>
+      <view class="news-source-copy">
+        <text class="news-source-name">{{sourceLabel}}</text>
+        <text class="news-source-time" wx:if="{{fetchedAtLabel}}">整理于 {{fetchedAtLabel}}（北京时间）</text>
+      </view>
+    </view>
+    <button class="news-refresh-btn" hover-class="news-pressed" bindtap="refreshNews">刷新</button>
+  </view>
+
+  <view class="card placeholder-card" wx:if="{{status === 'loading'}}">
+    <text class="section-title">正在读取动漫资讯</text>
+    <text class="body-copy placeholder-copy">正在把标题和摘要整理出来，马上就好。</text>
+    <view class="news-skeleton">
+      <view class="skeleton-block news-skeleton-cover"></view>
+      <view class="news-skeleton-copy">
+        <view class="skeleton-block skeleton-line skeleton-line-long"></view>
+        <view class="skeleton-block skeleton-line skeleton-line-mid"></view>
+        <view class="skeleton-block skeleton-line skeleton-line-short"></view>
+      </view>
+    </view>
+    <view class="news-skeleton">
+      <view class="skeleton-block news-skeleton-cover"></view>
+      <view class="news-skeleton-copy">
+        <view class="skeleton-block skeleton-line skeleton-line-mid"></view>
+        <view class="skeleton-block skeleton-line skeleton-line-long"></view>
+        <view class="skeleton-block skeleton-line skeleton-line-short"></view>
+      </view>
+    </view>
+  </view>
+
+  <view class="card placeholder-card" wx:elif="{{status === 'error'}}">
+    <text class="section-title">资讯暂时没取到</text>
+    <text class="body-copy placeholder-copy">{{errorMessage}}</text>
+    <button class="btn btn-primary" hover-class="is-pressed" bindtap="retryLoad">重新加载</button>
+  </view>
+
+  <view class="card placeholder-card" wx:elif="{{count === 0}}">
+    <view class="empty-art">
+      <view class="empty-tile">
+        <view class="empty-tile-bar"></view>
+        <text class="empty-tile-text">讯</text>
+      </view>
+      <view class="empty-copy-lines">
+        <view class="empty-line empty-line-long"></view>
+        <view class="empty-line empty-line-mid"></view>
+        <view class="empty-line empty-line-short"></view>
+      </view>
+    </view>
+    <text class="section-title">今天还没有新的动漫资讯</text>
+    <text class="body-copy placeholder-copy">来源暂时没有可展示的内容，过一会儿点右上角刷新再看看。</text>
+    <button class="btn btn-secondary" hover-class="is-pressed" bindtap="refreshNews">刷新资讯</button>
+  </view>
+
+  <block wx:else>
+    <view class="news-list">
+      <view
+        class="card news-card {{index === count - 1 ? 'news-card-last' : ''}}"
+        wx:for="{{items}}"
+        wx:key="id"
+      >
+        <image wx:if="{{item.coverUrl}}" class="news-cover" src="{{item.coverUrl}}" mode="aspectFill" lazy-load="true" aria-label="{{item.title}}配图"></image>
+        <view class="news-card-copy">
+          <text class="news-card-source">{{item.sourceLabel}}</text>
+          <text class="news-card-title">{{item.title}}</text>
+          <text class="news-card-summary" wx:if="{{item.summary}}">{{item.summary}}</text>
+          <view class="news-card-footer">
+            <text class="news-card-date">{{item.publishedLabel}}</text>
+            <button
+              class="news-link-btn"
+              data-url="{{item.url}}"
+              catchtap="handleCopyLink"
+              hover-class="news-pressed"
+              aria-label="复制《{{item.title}}》的原文链接"
+            >复制原文链接</button>
+          </view>
+        </view>
+      </view>
+    </view>
+    <text class="footnote">资讯来自巴哈姆特 GNN 动漫分类。把原文链接复制到浏览器后，可以阅读完整报道。</text>
+  </block>
+</view>
