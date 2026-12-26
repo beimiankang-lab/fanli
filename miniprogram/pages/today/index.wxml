@@ -13,17 +13,16 @@
           <text class="brand-name">{{brand.name}}</text>
         </view>
       </view>
-      <view class="hero-actions">
-        <view class="hero-date" wx:if="{{dateLabel}}">
-          <text class="hero-date-caption">今天</text>
-          <text class="hero-date-value">{{dateLabel}}</text>
-        </view>
-        <button class="search-entry-btn" hover-class="is-pressed" bindtap="goSearch" aria-label="搜索番剧">搜索</button>
-      </view>
+      <button class="search-entry-btn" hover-class="is-pressed" bindtap="goSearch" aria-label="搜索番剧">搜索</button>
+    </view>
+
+    <view class="hero-date" wx:if="{{dateLabel}}">
+      <text class="hero-date-caption">今天</text>
+      <text class="hero-date-value">{{dateLabel}}</text>
     </view>
 
     <text class="hero-slogan">{{brand.slogan}}</text>
-    <text class="hero-sub">日本连载番的放送时刻、追番与提醒，都收进一张日历里。</text>
+    <text class="hero-sub">日本连载番的放送时刻与追番，都收进一张日历里。</text>
     <view class="hero-accent" aria-hidden="true"></view>
   </view>
 

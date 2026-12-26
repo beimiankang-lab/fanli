@@ -44,7 +44,7 @@
 .brand-row {
   display: flex;
   align-items: center;
-  flex-shrink: 1;
+  flex: 1;
   min-width: 0;
 }
 
@@ -69,7 +69,7 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
-  min-width: 0;
+  flex-shrink: 0;
 }
 
 .hero-eyebrow {
@@ -79,6 +79,7 @@
   font-weight: 600;
   letter-spacing: 4rpx;
   line-height: 1.35;
+  white-space: nowrap;
 }
 
 .brand-name {
@@ -89,30 +90,14 @@
   font-weight: 700;
   letter-spacing: 4rpx;
   line-height: 1.25;
-}
-
-.hero-date {
-  flex-shrink: 0;
-  margin-left: 16rpx;
-  text-align: right;
-}
-
-.hero-actions {
-  display: flex;
-  align-items: center;
-  flex-shrink: 0;
-  margin-left: 16rpx;
-}
-
-.hero-actions .hero-date {
-  margin-left: 0;
+  white-space: nowrap;
 }
 
 .search-entry-btn {
   flex-shrink: 0;
   width: auto;
   min-height: 64rpx;
-  margin-left: 12rpx;
+  margin-left: 20rpx;
   padding: 0 22rpx;
   border: 2rpx solid rgba(255, 255, 255, 0.45);
   border-radius: 99rpx;
@@ -124,16 +109,24 @@
 }
 
 .hero-date-caption {
-  display: block;
+  flex-shrink: 0;
   color: var(--color-hero-muted);
   font-size: 22rpx;
   letter-spacing: 1rpx;
   line-height: 1.4;
 }
 
+.hero-date {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  margin-top: 22rpx;
+}
+
 .hero-date-value {
-  display: block;
-  margin-top: 4rpx;
+  flex-shrink: 0;
+  margin-left: 12rpx;
   color: var(--color-hero-text);
   font-size: 26rpx;
   font-weight: 600;
@@ -145,7 +138,7 @@
   position: relative;
   z-index: 1;
   display: block;
-  margin-top: 52rpx;
+  margin-top: 28rpx;
   color: var(--color-hero-text);
   font-size: 44rpx;
   font-weight: 700;
