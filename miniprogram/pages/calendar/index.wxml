@@ -45,7 +45,7 @@
       </view>
 
       <view class="week-strip">
-        <button class="week-day {{day.isToday ? 'week-day-today' : ''}} {{index === selectedIndex ? 'week-day-selected' : ''}}" wx:for="{{days}}" wx:key="dateKey" data-index="{{index}}" bindtap="handleSelectDay" hover-class="is-pressed" aria-label="选择{{day.weekdayLabel}}，查看当天放送">
+        <button class="week-day {{day.isToday ? 'week-day-today' : ''}} {{index === selectedIndex ? 'week-day-selected' : ''}}" wx:for="{{days}}" wx:for-item="day" wx:key="dateKey" data-index="{{index}}" bindtap="handleSelectDay" hover-class="is-pressed" aria-label="选择{{day.weekdayLabel}}，查看当天放送">
           <view class="week-day-today-dot" wx:if="{{day.isToday}}" aria-hidden="true"></view>
           <text class="week-day-weekday">{{day.weekdayLabel}}</text>
           <text class="week-day-date">{{day.monthDay}}</text>

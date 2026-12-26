@@ -14,12 +14,12 @@
   justify-content: space-between;
 }
 
-.search-entry-btn {
+button.search-entry-btn {
   flex-shrink: 0;
-  width: auto;
+  width: 136rpx;
   min-height: 60rpx;
   margin-left: 20rpx;
-  padding: 0 26rpx;
+  padding: 0;
   border: 2rpx solid var(--color-border);
   border-radius: 99rpx;
   background-color: var(--color-surface);
@@ -66,15 +66,15 @@
   justify-content: space-between;
 }
 
-.week-nav-btn {
+button.week-nav-btn {
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: auto;
+  width: 154rpx;
   min-height: 64rpx;
   margin: 0;
-  padding: 0 20rpx;
+  padding: 0;
   border-radius: 20rpx;
   background-color: var(--color-primary-soft);
   color: var(--color-primary-strong);
@@ -90,7 +90,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 0 8rpx;
+  padding: 0 4rpx;
   text-align: center;
 }
 
@@ -99,6 +99,7 @@
   font-size: 23rpx;
   font-weight: 700;
   line-height: 1.4;
+  white-space: nowrap;
 }
 
 .week-range-tag {
