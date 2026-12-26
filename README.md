@@ -4,7 +4,7 @@
 
 「番历」是一个原生微信小程序（微信云开发）：自动同步日本连载番的放送日历，按北京时间展示今天与本周的安排；可以搜索、收藏番剧，按番独立开关更新提醒，并在详情页查看制作公司、导演、Staff、角色与 CV 等完整资料。
 
-**当前状态：产品规格已定稿（`spec-v1`）；11 张切片（#2–#12）均已实现并通过本地回归（206 个测试）。针对微信云开发免费版「云函数最长 3 秒」的限制，放送表改为由 GitHub Actions 每日生成快照、`syncAiring` 云函数拉取快照再提供给小程序；真实微信订阅消息送达与真机验收仍需模板就绪，本地测试通过不等于已送达。各切片见 [Issue #2–#12](https://github.com/beimiankang-lab/fanli/issues)。**
+**当前状态：产品规格已定稿（`spec-v1`）；11 张切片（#2–#12）均已实现并通过本地回归（209 个测试）。针对微信云开发免费版「云函数最长 3 秒」的限制，放送表改为由 GitHub Actions 每日生成快照、`syncAiring` 云函数拉取快照再提供给小程序；真实微信订阅消息送达与真机验收仍需模板就绪，本地测试通过不等于已送达。各切片见 [Issue #2–#12](https://github.com/beimiankang-lab/fanli/issues)。**
 
 ## 文档
 
@@ -32,7 +32,7 @@
 
 微信云开发免费版给云函数的执行时间上限是 3 秒且不能在控制台调大。Bangumi 的条目/单集接口在这一免费环境的公网出口上不可达，而且全量「日历 → 逐部详情 → 单集 → AniList」远超 3 秒，因此**云端不再直接做全量同步**：
 
-- `.github/workflows/refresh-airing-snapshot.yml` 每天 UTC 18:30（北京时间 02:30）并在手动 `workflow_dispatch` 时运行：检出仓库、安装 Node 24、运行 `node scripts/build-airing-snapshot.js`（本地等价命令 `npm run build:snapshot`），复用同一套 Bangumi 与 AniList 适配器生成放送快照，然后推送到独立的 `snapshot` 分支的 `snapshots/airing-YYYY-MM-DD.json` 与 `snapshots/airing-latest.json`（UTC 日期，保留最近 7 份日期文件；只写 `snapshot` 分支，不改 `main`）。快照不含任何密钥。
+- `.github/workflows/refresh-airing-snapshot.yml` 每天 UTC 18:30（北京时间 02:30）并在手动 `workflow_dispatch` 时运行：检出仓库、安装 Node 24、`npm ci`，以 `SNAPSHOT_SOURCE=public` 运行 `node scripts/build-airing-snapshot.js`（本地等价命令 `$env:SNAPSHOT_SOURCE='public'; npm run build:snapshot -- <输出文件>`）。公开数据快照使用 npm 数据集 `bangumi-data`（放送日期、每周广播节奏、Bangumi/AniList id）加上 AniList 公开 GraphQL（只取封面、简介与集数，并只保留 `countryOfOrigin=JP` 的条目），不依赖 Actions runner 直连 `api.bgm.tv`。然后推送到独立的 `snapshot` 分支的 `snapshots/airing-YYYY-MM-DD.json` 与 `snapshots/airing-latest.json`（UTC 日期，保留最近 7 份日期文件；只写 `snapshot` 分支，不改 `main`）。快照不含任何密钥。
 - `cloudfunctions/syncAiring/` 的 `index.js` 是薄入口，`snapshot-handler.js` 只做一件事：用 `snapshot-source.js` 依次尝试 UTC 今天、昨天、前天三份 `https://testingcf.jsdelivr.net/gh/beimiankang-lab/fanli@snapshot/snapshots/airing-YYYY-MM-DD.json`，单请求约 2.4 秒、总预算约 2.7 秒。成功时先把完整放送数据写入 `meta/airingSnapshot`，再把成功状态（`source: "github-snapshot"`）写入 `meta/syncAiring`；失败时保留上次快照与上次成功时间，只把可读错误写入状态。每天北京时间 04:00 的定时触发继续保留，也可以手动触发 `{}` 或 `{"action":"sync"}`，`{"action":"status"}` 只查状态。
 - `api` 的 `getToday`、`getWeek`、`getSubjectById`、详情/追番读取以及 `pushReminders` 的候选读取都会在数据库缓存之上叠加快照：放送日期、时刻、连载状态、集数等放送字段以快照为准；搜索摘要、详情资料、收藏/提醒/额度等用户数据仍在集合中。库里没有对应记录时也能从快照出今日/周历和推送候选；没有快照时则回退到已有 `subjects`/`episodes` 缓存。
 - 搜索与首次详情抓取仍由 `api` 按需请求 Bangumi；如果云环境的公网出口连不上 Bangumi，页面会显示可读错误与重试入口，不会猜测或写入假数据。已缓存的详情和来自快照的今日/周历不受影响。需要搜索和首次详情可用时，请参考文末「免费版限制与可能的上游替换」。
@@ -48,8 +48,8 @@
 
 第 2 张切片（[#3 放送同步与「今日」](https://github.com/beimiankang-lab/fanli/issues/3)）：
 
-- 构建脚本 `scripts/build-airing-snapshot.js` 从 Bangumi 放送日历与条目接口读取日本 TV/WEB 连载番和本篇单集，规范化后生成放送快照（`subjects`、`episodes`、`summary`）；`syncAiring` 云函数从镜像 CDN 拉取这份快照，写入 `meta/airingSnapshot`，并把成功/失败状态写入 `meta/syncAiring`。它支持手动触发和每日北京时间 04:00 的定时触发；完整拉取在 GitHub Actions 里运行，不在 3 秒限额内。构建脚本直接读取官方公开接口 `https://api.bgm.tv`（不发送任何凭据，网络请求固定走 IPv4）；若 runner 出口临时不可用，可用环境变量 `BANGUMI_BASE_URL` 指定一个兼容镜像基址后重跑。
-- 构建脚本先拉完并规范化全部外部数据，再一次提交快照；外部请求失败或中途分页失败不会写入半成品，也不会覆盖上次可用快照。云函数下载/校验快照失败时同样保留旧快照和上次成功时间，并把可读失败状态展示在今日/日历。
+- 构建脚本 `scripts/build-airing-snapshot.js` 在默认的公开数据源模式（`SNAPSHOT_SOURCE=public`）下，从 `bangumi-data` 的日本连载 TV/WEB 条目读取放送日期与每周节奏，生成各集与 UTC 放送时刻，再向 AniList GraphQL 批量获取封面、中文/原文标题、简介和已知总集数，只保留能匹配且产地为 JP 的条目（`scripts/build-public-snapshot.js`）；规范化后生成放送快照（`subjects`、`episodes`、`summary`）。它不发送任何凭据，不访问 `api.bgm.tv`。构建脚本仍保留不设置 `SNAPSHOT_SOURCE` 时的 Bangumi 直连路径（该路径固定 IPv4，失败时可用 `BANGUMI_BASE_URL` 指定兼容镜像）。`syncAiring` 云函数从 jsDelivr CDN 拉取这份快照，写入 `meta/airingSnapshot`，并把成功/失败状态写入 `meta/syncAiring`。它支持手动触发和每日北京时间 04:00 的定时触发；完整拉取在 GitHub Actions 里运行，不在 3 秒限额内。
+- 构建脚本先拉完并规范化全部外部数据，再一次提交快照；没有任何可用条目或输出不可解析时会失败退出，不发布半成品，也不会覆盖上次可用快照。AniList 的单个批次若失败，会继续使用已获取的其他批次并明确记录匹配数量；只要最终有可用条目仍可生成快照。云函数下载/校验快照失败时同样保留旧快照和上次成功时间，并把可读失败状态展示在今日/日历。
 - 连载/已完结综合放送结束日期、总集数与单集放送日期判断；已完结番保留在缓存中但不再进入「今日」。不根据日期或星期猜测精确时刻。
 - `api` 云函数提供 `getToday`：按北京时间当天读取 `episodes` 并关联 `subjects`，精确时刻升序，无精确时刻的按放送星期归入当天，排在后面并标注「具体时刻未定」。
 - 「今日」页具备加载、空、失败（可重试）与正常列表状态，展示封面、番名、第几话、北京时间或「具体时刻未定」，并显示同步状态与上次数据更新时间（北京时间）。
@@ -64,7 +64,7 @@
 
 第 4 张切片（[#5 精确开播时刻](https://github.com/beimiankang-lab/fanli/issues/5)）：
 
-- 快照构建仍以 Bangumi 决定放送日期与单集，额外向 AniList 公共 GraphQL 查询候选；仅在规范化标题（含别名）匹配且首映日期与 Bangumi 相差不超过 1 个日历日时接受候选，并且要有可用的 `airingSchedule` 才写入精确时刻。AniList 只用于时刻，不用于简介、Staff、角色、评分等资料。
+- 公开数据快照直接以 `bangumi-data` 的 `begin`/`broadcast` 生成每集 UTC 时刻（每周节奏），AniList 只用于补齐封面、简介、总集数与产地确认。仍保留的 Bangumi 直连构建路径继续复用 `shared/precision.js` 的精确时刻匹配规则：AniList 候选只在规范化标题（含别名）匹配且首映日期与 Bangumi 相差不超过 1 个日历日时接受，并且要有可用的 `airingSchedule` 才写入精确时刻；失败时回退为「具体时刻未定」。
 - 精确时刻规范化为 UTC ISO 写入 `subjects`/`episodes` 的 `airTimeUtc` 并设置 `hasExactTime`，同时把单集 `displayDateKey` 更新为北京时间日期。成功补全后，今日与周日历按新时刻展示、按北京时间归日并正确排序；午夜跨日、排序与未知时刻排在后面的行为有固定时钟测试。
 - 只补全缺失值。同步开始时会读取上次缓存中已验证的精确时刻并优先恢复，之后才对仍缺失的条目查询 AniList；已有可靠时刻不会被新结果覆盖，重复同步幂等且不产生重复条目。AniList 匹配不到、match 有作品但无可用单集时刻、超时或接口报错时，相关条目保持 `airTimeUtc: null`、`hasExactTime: false`，继续显示「具体时刻未定」，Bangumi 数据照常提交、同步状态仍为 `ok`。
 - 单条查询失败不会阻塞主流程；同一轮连续失败达到 3 次后会跳过本轮剩余待补全条目。同步结果的 `summary.preciseTimes` 记录 `provider`、`restoredCachedEpisodes`、`attemptedSubjects`、`matchedSubjects`、`filledEpisodes`、`noTimeSubjectIds`、`unmatchedSubjectIds`、`failedSubjects`（含 `subjectId` 与错误码）与 `skippedSubjectIds`，用于排查补全范围。
@@ -128,7 +128,7 @@
 npm test
 ```
 
-`npm test` 使用的是 Node 内置 `node:test`，不需要联网、云环境或微信开发者工具；直接从干净检出运行也不需要先 `npm install`。当前共有 206 个本地测试，覆盖 11 张切片的纯逻辑、假仓储/假时钟/假数据源处理器、配置/资源/共享副本契约、快照解析/叠加/回退与下载预算，以及初始化脚本的幂等与安全约束。测试不会调用真实微信接口或第三方番剧 API，也不会连接真实云数据库。真实 Bangumi 接口的手工冒烟、GitHub Actions 快照发布、真实云部署与真机送达不作为测试依赖。
+`npm test` 使用的是 Node 内置 `node:test`，不需要联网、云环境或微信开发者工具；直接从干净检出运行也不需要先 `npm install`。当前共有 209 个本地测试，覆盖 11 张切片的纯逻辑、假仓储/假时钟/假数据源处理器、配置/资源/共享副本契约、快照解析/叠加/回退与下载预算、公开数据集的 `begin`/`broadcast` 解析与 JP 过滤，以及初始化脚本的幂等与安全约束。测试不会调用真实微信接口或第三方番剧 API，也不会连接真实云数据库。真实 Bangumi 接口的手工冒烟、GitHub Actions 快照发布、真实云部署与真机送达不作为测试依赖。
 
 ## 快速开始与部署
 
@@ -180,11 +180,11 @@ npm run init:cloud
 
 ### 3.1 生成第一份快照（GitHub Actions）
 
-1. 确认仓库的 Actions 已启用，且 Settings → Actions → General 的 Workflow permissions 允许读写（workflow 自身也声明了 `permissions: contents: write`）。无需任何密钥或 Secret；Actions runner 直接访问 Bangumi 与 AniList 的公开接口（若 runner 出口临时不可用，可在 workflow env 临时设置 `BANGUMI_BASE_URL` 到兼容镜像）。第三方请求只包含公开的番剧查询，不包含任何账号信息或密钥。
+1. 确认仓库的 Actions 已启用，且 Settings → Actions → General 的 Workflow permissions 允许读写（workflow 自身也声明了 `permissions: contents: write`）。无需任何密钥或 Secret；Actions 通过 `npm ci` 安装公开的 `bangumi-data` 数据集，并访问 AniList 的公开只读 GraphQL（只查封面、简介、集数与产地），不访问 `api.bgm.tv`。第三方请求只包含公开的番剧查询，不包含任何账号信息或密钥。
 2. 在 GitHub 仓库的 Actions 页选择 **Refresh airing snapshot** → **Run workflow**，或在本机运行 `gh workflow run refresh-airing-snapshot.yml --repo beimiankang-lab/fanli`。等它成功结束（通常几分钟）。
 3. 确认出现了 `snapshot` 分支，且其中有 `snapshots/airing-latest.json` 与当天 UTC 日期的 `airing-YYYY-MM-DD.json`。快照地址 `https://testingcf.jsdelivr.net/gh/beimiankang-lab/fanli@snapshot/snapshots/airing-latest.json` 第一次可能需要 CDN 缓存预热；`syncAiring` 会按今天、昨天、前天自动回退，因此刚发布的跨日时刻也能取到。
 4. 回到云开发控制台，给 `syncAiring` 发送 `{}` 或 `{"action":"sync"}` 手动触发一次；成功返回 `{"ok":true,"data":{...}}`，`data.status.source` 为 `github-snapshot`，`summary` 有放送数量。然后用 `{"action":"status"}` 或小程序「今日」页确认数据更新于刚才的时间。
-5. 若 Actions 暂时不可用：在一台能访问 Bangumi/AniList 的本机 `npm install` 后运行 `npm run build:snapshot`，把生成的 JSON 提交到 `snapshot` 分支的 `snapshots/`（至少 `airing-latest.json` 和当天 UTC 日期文件），再触发同步。不要把凭据或构建产物提交到 `main`。
+5. 若 Actions 暂时不可用：在一台能访问 npm 与 AniList 的本机 `npm ci` 后运行 `$env:SNAPSHOT_SOURCE='public'; npm run build:snapshot -- <输出文件>`（bash：`SNAPSHOT_SOURCE=public npm run build:snapshot -- <输出文件>`），把生成的 JSON 提交到 `snapshot` 分支的 `snapshots/`（至少 `airing-latest.json` 和当天 UTC 日期文件），再触发同步。不要把凭据或构建产物提交到 `main`。
 
 `syncAiring` 的每日 04:00 定时触发与 Actions 的每日 UTC 18:30（北京时间 02:30）构建配合：Actions 先生成快照，云函数再拉取；即使当天 Actions 延迟，`airing-latest.json` 和昨天/前天的回退仍能让云端拿到可用数据。
 
@@ -242,7 +242,7 @@ npm run init:cloud
 
 下面是本地自动化已覆盖与仍需真实环境确认的边界，交付时请按此验收：
 
-- **已在本地自动验证**：11 张切片的纯逻辑与处理器（假时钟、假仓储、假网络）、页面脚本与 WXML/CSS 契约、共享模块副本、两个定时配置和 `subscribeMessage.send` 权限、快照解析/叠加/回退与下载预算；`scripts/init-cloud.js` 的集合/索引/权限、幂等与保留既有数据的行为（假数据库驱动器）；`npm test` 的 206 个测试完整回归。
+- **已在本地自动验证**：11 张切片的纯逻辑与处理器（假时钟、假仓储、假网络）、页面脚本与 WXML/CSS 契约、共享模块副本、两个定时配置和 `subscribeMessage.send` 权限、快照解析/叠加/回退与下载预算、公开数据集构建器的广播解析与 JP 过滤；`scripts/init-cloud.js` 的集合/索引/权限、幂等与保留既有数据的行为（假数据库驱动器）；`npm test` 的 209 个测试完整回归。
 - **仍需你在真实环境验收**：用你的 AppID 导入并连接真实云环境；用真实腾讯云 API 密钥运行 `npm run init:cloud` 并查看控制台；真实部署三个云函数、两个定时触发器与权限；在 GitHub Actions 实际生成 `snapshot` 分支，并由真实 `syncAiring` 拉取快照（受上游数据与网络影响）；真实 `getToday`/`getWeek` 能展示快照数据；真实 `api` 搜索/首次详情请求在免费版 3 秒出口下的表现（可能显示可读错误，重试）；真实微信订阅授权弹窗（接受/拒绝）；真实**订阅消息送达**、单番与多番合并、15 分钟窗口去重、点击跳转 `pages/detail/index` 或 `pages/today/index`、成功才扣额度；以及 `43101` 失效后「提醒已失效，点此续订」与续订恢复。本地测试不调用真实微信接口，仓库也不包含你的密钥或 AppID。
 - **反馈方式**：在上述验收中发现问题，请到仓库 [Issues](https://github.com/beimiankang-lab/fanli/issues) 新建 Issue（可 @ `beimiankang-lab`），写明发生时间（北京时间）、页面/步骤、预期与实际结果、复现频率、相关错误码（如 `43101`、`47003`、`SYNC_FAILED`）和脱敏后的 `pushLogs`/`meta/syncAiring` 记录或截图。请勿发送 AppSecret、SecretKey、完整 `openid` 或他人的隐私数据。
 
@@ -256,7 +256,8 @@ cloudfunctions/pushReminders/  每 5 分钟推送云函数：handler.js 可测�
 miniprogram/styles/   今日与周历共用的放送列表样式 airing-list.wxss
 shared/               纯逻辑单一来源：time.js（UTC+8 与周起算）、airing.js（规范化、今日与周历视图）、precision.js（AniList 匹配与精确时刻回填）、snapshot.js（快照解析与在缓存上的叠加合并）、onsite-status.js（站内「即将开播 / 已更新」标记与触发时刻）、search.js（搜索摘要与缓存）、detail.js（详情规范化、合并与展示视图）、follows.js（收藏记录、下一集推导、我的追番与筛选）、reminders.js（订阅额度账本）、push-plan.js（推送候选、窗口与消息组装）、template-config.js（模板配置占位）
 scripts/init-cloud.js  npm run init:cloud 的唯一入口：幂等创建 6 个集合、ADMINONLY 权限与 7 个索引，并提示仍需手动填写的配置
-scripts/build-airing-snapshot.js  npm run build:snapshot（GitHub Actions 每日运行）的构建入口：用 Bangumi + AniList 生成可发布的放送快照
+scripts/build-airing-snapshot.js  npm run build:snapshot（GitHub Actions 每日运行）的构建入口：SNAPSHOT_SOURCE=public 时用 bangumi-data + AniList 生成可发布的放送快照；也保留 Bangumi 直连路径
+scripts/build-public-snapshot.js  公开数据构建器：解析 bangumi-data 的每周放送节奏，匹配 AniList 的 JP 条目封面/简介/集数并生成逐集 UTC 时刻
 .github/workflows/refresh-airing-snapshot.yml  每日 UTC 18:30（北京时间 02:30）与手动触发，生成并推送 snapshot 分支的放送快照
 tests/                node:test 本地测试
 docs/spec.md          产品规格（唯一事实来源）
