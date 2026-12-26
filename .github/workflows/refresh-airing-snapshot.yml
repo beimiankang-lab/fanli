@@ -23,31 +23,14 @@ jobs:
         with:
           node-version: '24'
 
-      - name: 准备上次快照中的精确时刻
-        run: |
-          mkdir -p "$RUNNER_TEMP"
-          if git ls-remote --exit-code --heads origin snapshot >/dev/null 2>&1; then
-            git fetch --depth=1 origin snapshot
-            git show FETCH_HEAD:snapshots/airing-latest.json > "$RUNNER_TEMP/previous.json" || true
-          fi
+      - name: 安装快照构建依赖
+        run: npm ci
 
-      - name: 预热外部网络连接
-        run: |
-          curl -4 -fsS --max-time 20 https://api.bgm.tv/calendar -o /dev/null || true
-          curl -4 -fsS --max-time 20 -X POST -H 'Content-Type: application/json' -d '{"query":"query { __typename }"}' https://graphql.anilist.co -o /dev/null || true
-
-      - name: 从 Bangumi 与 AniList 生成快照
+      - name: 从公开数据源生成快照
         env:
-          PREVIOUS_SNAPSHOT_FILE: ${{ runner.temp }}/previous.json
+          SNAPSHOT_SOURCE: public
         run: |
-          for attempt in 1 2 3; do
-            if node scripts/build-airing-snapshot.js "$RUNNER_TEMP/airing-snapshot.json"; then
-              exit 0
-            fi
-            echo "快照构建第 ${attempt} 次失败，等待后重试"
-            sleep 20
-          done
-          exit 1
+          node scripts/build-airing-snapshot.js "$RUNNER_TEMP/airing-snapshot.json"
 
       - name: 发布快照分支
         env:

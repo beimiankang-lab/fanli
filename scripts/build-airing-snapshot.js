@@ -5,6 +5,7 @@ const { createSyncAiringHandler } = require('../cloudfunctions/syncAiring/handle
 const { createBangumiDataSource } = require('../cloudfunctions/syncAiring/bangumi-source');
 const { createAnilistSource } = require('../cloudfunctions/syncAiring/anilist-source');
 const { parseAiringSnapshotDocument } = require('../shared/snapshot');
+const { createPublicSnapshot } = require('./build-public-snapshot');
 
 const DEFAULT_BANGUMI_BASE_URL = 'https://api.bgm.tv';
 const REQUEST_ATTEMPTS = 4;
@@ -19,7 +20,7 @@ function createCurlRequestJson() {
     const prefix = /anilist/i.test(url) ? 'ANILIST' : 'BANGUMI';
     const label = prefix === 'ANILIST' ? 'AniList' : 'Bangumi';
     const timeoutMs = Number(settings.timeoutMs) || 10000;
-    const args = ['-4', '--silent', '--show-error', '--compressed', '--max-time', String(Math.max(1, Math.ceil(timeoutMs / 1000)))];
+    const args = ['-4', '--silent', '--show-error', '--max-time', String(Math.max(1, Math.ceil(timeoutMs / 1000)))];
     Object.keys(settings.headers || {}).forEach((name) => {
       args.push('-H', `${name}: ${settings.headers[name]}`);
     });
@@ -132,6 +133,27 @@ async function main() {
     return;
   }
 
+  const retryingRequestJson = createRetryingRequestJson(createCurlRequestJson());
+  if (String(process.env.SNAPSHOT_SOURCE || '') === 'public') {
+    console.log('[build-snapshot] 使用公开数据源：bangumi-data + AniList');
+    const { items } = require('bangumi-data');
+    const built = await createPublicSnapshot({ items, requestJson: retryingRequestJson, now: new Date(), logger: console });
+    const snapshot = built.snapshot;
+    if (!snapshot || !Array.isArray(snapshot.subjects) || snapshot.subjects.length === 0) {
+      console.error('[build-snapshot] 公开数据没有生成任何可用的连载番');
+      process.exitCode = 1;
+      return;
+    }
+    const publicOutput = Object.assign({}, snapshot, { schemaVersion: 1, generator: 'fanli-github-actions-public' });
+    const publicText = JSON.stringify(publicOutput);
+    fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+    fs.writeFileSync(outputPath, publicText, 'utf8');
+    console.log(
+      `[build-snapshot] 已生成 ${publicOutput.subjects.length} 部番、${publicOutput.episodes.length} 集，${Buffer.byteLength(publicText, 'utf8')} 字节：${outputPath}`
+    );
+    return;
+  }
+
   let capturedSnapshot = null;
   const repository = {
     async commitAiringSnapshot(snapshot) {
@@ -148,7 +170,6 @@ async function main() {
 
   let result = null;
   let lastAttempt = null;
-  const retryingRequestJson = createRetryingRequestJson(createCurlRequestJson());
   for (const attempt of resolveBangumiAttempts()) {
     lastAttempt = attempt;
     console.log(`[build-snapshot] 尝试 Bangumi 上游：${attempt.label}`);
