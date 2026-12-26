@@ -2,7 +2,7 @@ const https = require('https');
 const zlib = require('zlib');
 const { parseAiringSnapshotDocument } = require('./shared/snapshot');
 
-const DEFAULT_SNAPSHOT_BASE_URL = 'https://testingcf.jsdelivr.net/gh/beimiankang-lab/fanli@snapshot/snapshots';
+const DEFAULT_SNAPSHOT_BASE_URL = 'https://cdn.jsdelivr.net/gh/beimiankang-lab/fanli@snapshot/snapshots';
 const DEFAULT_TIMEOUT_MS = 2400;
 const DEFAULT_BUDGET_MS = 2700;
 const MAX_RESPONSE_BYTES = 8 * 1024 * 1024;

@@ -58,7 +58,7 @@ test('AniList enrichment happens in the GitHub snapshot builder and is never cal
   assert.match(builder, /createAnilistSource\(/);
   assert.match(read('shared/precision.js'), /matchAnilistMedia/);
   assert.match(read('cloudfunctions/syncAiring/index.js'), /createSnapshotSource\(\)/);
-  assert.match(read('cloudfunctions/syncAiring/snapshot-source.js'), /testingcf\.jsdelivr\.net/);
+  assert.match(read('cloudfunctions/syncAiring/snapshot-source.js'), /cdn\.jsdelivr\.net/);
   assert.match(read('cloudfunctions/syncAiring/anilist-source.js'), /graphql\.anilist\.co/);
 });
 

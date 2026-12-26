@@ -57,7 +57,7 @@
 - `.github/workflows/refresh-airing-snapshot.yml` 每天 UTC 18:30（北京时间 02:30）并在手动 `workflow_dispatch` 时运行：`npm ci` 后以 `SNAPSHOT_SOURCE=public` 运行 `node scripts/build-airing-snapshot.js`，把快照提交到独立的 `snapshot` 分支（`snapshots/airing-YYYY-MM-DD.json` 与 `snapshots/airing-latest.json`，保留最近 7 份日期文件，不改 `main`）。
 - 放送表使用 npm 公开数据集 `bangumi-data` 的日期、每周广播节奏与 Bangumi / AniList id；AniList 公开 GraphQL 仅用于补齐封面、中文 / 原文标题、简介、总集数，并确认 `countryOfOrigin=JP`。AniList 只补缺失的精确时刻，拿不到时保持「具体时刻未定」；单条失败不阻塞，最终没有可用条目才失败退出，不覆盖上一版。
 - 资讯由构建脚本抓取 GNN 动漫分类页并规范化；GNN 抓取失败时保留上一份快照中的资讯，并在日志中记录 `NEWS_TIMEOUT` / `NEWS_NETWORK_ERROR` / `NEWS_EMPTY`，不会发布半成品。
-- `cloudfunctions/syncAiring/` 的 `index.js` 是薄入口，`snapshot-handler.js` 用 `snapshot-source.js` 依次尝试今天、昨天、前天的 `https://testingcf.jsdelivr.net/gh/beimiankang-lab/fanli@snapshot/snapshots/airing-YYYY-MM-DD.json`，单请求约 2.4 秒、总预算约 2.7 秒。成功时把完整快照（含资讯）写入 `meta/airingSnapshot`，随后把成功状态（`source: "github-snapshot"`）写入 `meta/syncAiring`；失败保留上次的快照与上次成功时间。
+- `cloudfunctions/syncAiring/` 的 `index.js` 是薄入口，`snapshot-handler.js` 用 `snapshot-source.js` 依次尝试今天、昨天、前天的 `https://cdn.jsdelivr.net/gh/beimiankang-lab/fanli@snapshot/snapshots/airing-YYYY-MM-DD.json`，单请求约 2.4 秒、总预算约 2.7 秒。成功时把完整快照（含资讯）写入 `meta/airingSnapshot`，随后把成功状态（`source: "github-snapshot"`）写入 `meta/syncAiring`；失败保留上次的快照与上次成功时间。
 - `api` 的 `getWeek`、`getDetail`、`getFollows`、`getNews` 在数据库之上叠加该快照（旧 `getToday` 动作仍保留兼容）；放送日期、时刻、连载状态、集数等放送字段以快照为准，搜索摘要、详情资料、收藏等仍在各集合中。
 - 统一按 UTC 存储与计算，展示与归日一律用北京时间（Asia/Shanghai）。集成字段：`hasExactTime`、`airTimeUtc`、`displayDateKey` 与 `onsiteStatus` / `onsiteLabel`。
 
@@ -121,7 +121,7 @@ npm run init:cloud
    ```powershell
    gh workflow run refresh-airing-snapshot.yml --repo beimiankang-lab/fanli
    ```
-3. 成功后检查 `snapshot` 分支包含 `snapshots/airing-latest.json` 与当天 UTC 日期的 `airing-YYYY-MM-DD.json`；快照里同时有 `news`。`https://testingcf.jsdelivr.net/gh/beimiankang-lab/fanli@snapshot/snapshots/airing-latest.json` 第一次可能需要 CDN 预热，`syncAiring` 会按今天、昨天、前天自动回退。
+3. 成功后检查 `snapshot` 分支包含 `snapshots/airing-latest.json` 与当天 UTC 日期的 `airing-YYYY-MM-DD.json`；快照里同时有 `news`。`https://cdn.jsdelivr.net/gh/beimiankang-lab/fanli@snapshot/snapshots/airing-latest.json` 第一次可能需要 CDN 预热，`syncAiring` 会按今天、昨天、前天自动回退。`testingcf` 镜像曾出现更新滞后，因此默认使用 `cdn.jsdelivr.net`。
 4. 回到云开发控制台，给 `syncAiring` 发送 `{}` 或 `{"action":"sync"}` 手动触发；成功返回 `{"ok":true,"data":{...}}`，`data.status.source` 为 `github-snapshot`。再用 `{"action":"status"}` 或小程序「新番」页确认数据更新时间。
 5. 若 Actions 暂时不可用：在一台能访问 npm、AniList 与 GNN 的本机执行 `npm ci`，运行 `$env:SNAPSHOT_SOURCE='public'; npm run build:snapshot -- <输出文件>`（bash：`SNAPSHOT_SOURCE=public npm run build:snapshot -- <输出文件>`），把生成的 JSON 放到 `snapshot` 分支 `snapshots/`（至少 `airing-latest.json` 与当天 UTC 日期文件），再触发同步。不要把构建产物提交到 `main`。
 
@@ -141,7 +141,7 @@ npm run init:cloud
 | `npm run init:cloud` 提示缺少环境变量 | 当前终端未设置 `CLOUDBASE_ENV_ID`、`CLOUDBASE_SECRET_ID`、`CLOUDBASE_SECRET_KEY` 中的一项或多项；按「一条命令初始化云数据库」设置后再运行。 |
 | 初始化提示鉴权 / 权限失败或找不到环境 | 检查 SecretId / SecretKey 是否同属一个腾讯云账号、拥有目标云环境管理权限、环境 ID 拼写正确；不要把密钥贴到 Issue 或聊天。 |
 | `UNKNOWN_ACTION`、`INTERNAL_ERROR` | 小程序调用了旧版或未成功部署的 `api`；重新「上传并部署：云端安装依赖」并看云函数日志。共享副本不一致时按「目录结构」同步后运行 `npm test`。 |
-| `SYNC_FAILED` | `syncAiring` 下载快照失败或快照不可用；上次可用快照与成功时间会保留。检查 **Refresh airing snapshot** 是否成功、`snapshot` 分支是否有今天或前两天的 `snapshots/airing-*.json` 且可经 `testingcf.jsdelivr.net` 访问；再看 `meta/syncAiring` 的 `status.message`，修复后用 `{"action":"sync"}` 重试。 |
+| `SYNC_FAILED` | `syncAiring` 下载快照失败或快照不可用；上次可用快照与成功时间会保留。检查 **Refresh airing snapshot** 是否成功、`snapshot` 分支是否有今天或前两天的 `snapshots/airing-*.json` 且可经 `cdn.jsdelivr.net` 访问；再看 `meta/syncAiring` 的 `status.message`，修复后用 `{"action":"sync"}` 重试。 |
 | 资讯为空或仍是旧内容 | 在 Actions 运行日志中搜索 `[build-snapshot] 动漫资讯`。`NEWS_TIMEOUT` / `NEWS_NETWORK_ERROR` / `NEWS_EMPTY` 表示 GNN 抓取失败，此时会保留上一版资讯；等 GNN 恢复后再手动运行 workflow。云端 `getNews` 读取的是快照缓存。 |
 | `SEARCH_UNAVAILABLE`、`DETAIL_UNAVAILABLE`、`DETAIL_NOT_FOUND` | `api` 请求 Bangumi 暂时不可用 / 超时（免费版固定 3 秒时更容易出现）；稍后重试，已缓存的详情与来自快照的数据不会被清空。`DETAIL_NOT_FOUND` 表示 Bangumi 上不存在该条目。 |
 | `UNAUTHENTICATED` | 云函数拿不到微信身份；确认是在真实小程序云开发环境中调用。生产环境从微信云函数上下文获取 openid。 |
