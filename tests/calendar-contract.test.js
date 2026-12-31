@@ -49,7 +49,7 @@ test('calendar uses the shared airing-list stylesheet and client normalizer, and
   }
 });
 
-test('calendar page never calls a third-party API or reads detail pages, with follow filtering and month view out of scope', () => {
+test('calendar page filters the current week by my follows and links to the season index without calling third-party APIs or detail pages', () => {
   for (const relativePath of [
     'miniprogram/pages/calendar/index.js',
     'miniprogram/pages/calendar/index.wxml',
@@ -61,6 +61,11 @@ test('calendar page never calls a third-party API or reads detail pages, with fo
   }
   const js = read('miniprogram/pages/calendar/index.js');
   assert.equal(/getSubjectDetail|getDetail/.test(js), false);
-  assert.doesNotMatch(js, /filterWeekDays|describeAiringFilter|toggleFollowedOnly/);
-  assert.doesNotMatch(read('miniprogram/pages/calendar/index.wxml'), /只看我追的|toggleFollowedOnly/);
+  assert.match(js, /filterWeekDays/);
+  assert.match(js, /toggleFollowedFilter/);
+  assert.match(js, /\/pages\/season\/index/);
+  const wxml = read('miniprogram/pages/calendar/index.wxml');
+  assert.match(wxml, /只看我追的/);
+  assert.match(wxml, /toggleFollowedFilter/);
+  assert.match(wxml, /季度新番表/);
 });

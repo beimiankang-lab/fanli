@@ -3,6 +3,7 @@ const { createApiHandler } = require('./handler');
 const { createBangumiSearchSource } = require('./bangumi-search-source');
 const { createBangumiDetailSource } = require('./bangumi-detail-source');
 const { makeFollowId } = require('./shared/follows');
+const { makeNoteId } = require('./shared/notes');
 const {
   parseAiringSnapshotDocument,
   createSnapshotLookup,
@@ -177,6 +178,11 @@ const api = createApiHandler({
       return fetchAllPages(() => db.collection('follows').where({ openid }));
     },
 
+    async listFollowedSubjectIds(openid) {
+      const pages = await fetchAllPages(() => db.collection('follows').where({ openid }));
+      return pages.map((row) => row && row.subjectId).filter((subjectId) => subjectId !== undefined && subjectId !== null);
+    },
+
     async saveFollow(record) {
       await upsertDocument('follows', record);
     },
@@ -184,6 +190,34 @@ const api = createApiHandler({
     async deleteFollow(openid, subjectId) {
       try {
         const result = await db.collection('follows').doc(makeFollowId(openid, subjectId)).remove();
+        return Number(result && result.stats && result.stats.removed) || 0;
+      } catch (error) {
+        if (isDocumentNotFound(error)) {
+          return 0;
+        }
+        throw error;
+      }
+    },
+
+    async getNote(openid, subjectId) {
+      try {
+        const result = await db.collection('notes').doc(makeNoteId(openid, subjectId)).get();
+        return result && result.data ? result.data : null;
+      } catch (error) {
+        if (isDocumentNotFound(error)) {
+          return null;
+        }
+        throw error;
+      }
+    },
+
+    async saveNote(record) {
+      await upsertDocument('notes', record);
+    },
+
+    async deleteNote(openid, subjectId) {
+      try {
+        const result = await db.collection('notes').doc(makeNoteId(openid, subjectId)).remove();
         return Number(result && result.stats && result.stats.removed) || 0;
       } catch (error) {
         if (isDocumentNotFound(error)) {

@@ -9,14 +9,14 @@ function read(relativePath) {
   return fs.readFileSync(path.join(ROOT, relativePath), 'utf8');
 }
 
-test('shared airing, time, onsite, news and snapshot modules are identical in the source and deployed copies', () => {
+test('shared airing, time, onsite and snapshot modules are identical in the source and deployed copies', () => {
   for (const functionName of ['api', 'syncAiring']) {
     for (const fileName of ['time.js', 'airing.js', 'onsite-status.js', 'snapshot.js']) {
       const source = read(`shared/${fileName}`);
       assert.equal(read(`cloudfunctions/${functionName}/shared/${fileName}`), source, `${functionName}/shared/${fileName} is stale`);
     }
   }
-  for (const fileName of ['search.js', 'detail.js', 'follows.js', 'news.js']) {
+  for (const fileName of ['search.js', 'detail.js', 'follows.js', 'notes.js', 'seasons.js']) {
     assert.equal(read(`cloudfunctions/api/shared/${fileName}`), read(`shared/${fileName}`), `api/shared/${fileName} is stale`);
   }
   assert.equal(
@@ -80,7 +80,7 @@ test('syncAiring has a deployable daily 04:00 timer and reads only the published
     assert.equal(/api\.bgm\.tv|https:\/\/api\.bgm|\bhttps\.request\b|wx\.request\b/.test(outsideCloud), false, `${relativePath} must not fetch external data directly`);
   }
   assert.match(read('miniprogram/pages/search/index.js'), /wx\.cloud\.callFunction\(\{[\s\S]*?action: 'search'/);
-  assert.match(read('cloudfunctions/api/handler.js'), /action === 'getNews'/);
+  assert.doesNotMatch(read('cloudfunctions/api/handler.js'), /getNews|shared\/news/);
 });
 
 test('the airing tab has explicit loading, empty, failed and ready states, plus retry and in-app status controls', () => {

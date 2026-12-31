@@ -2,6 +2,7 @@ const SNAPSHOT_SUBJECT_FIELDS = [
   'type',
   'platform',
   'metaTags',
+  'genres',
   'isJapanese',
   'airWeekday',
   'endDate',
@@ -13,6 +14,22 @@ const SNAPSHOT_SUBJECT_FIELDS = [
   'hasExactTime',
   'syncedAt'
 ];
+
+const RETIRED_NEWS_FIELDS = ['news', 'newsUpdatedAt', 'newsSource'];
+
+function stripRetiredNewsFields(snapshot) {
+  const hasRetiredField = RETIRED_NEWS_FIELDS.some((field) =>
+    Object.prototype.hasOwnProperty.call(snapshot, field)
+  );
+  if (!hasRetiredField) {
+    return snapshot;
+  }
+  const cleaned = Object.assign({}, snapshot);
+  RETIRED_NEWS_FIELDS.forEach((field) => {
+    delete cleaned[field];
+  });
+  return cleaned;
+}
 
 function parseAiringSnapshotDocument(row) {
   if (!row || typeof row !== 'object') {
@@ -37,7 +54,7 @@ function parseAiringSnapshotDocument(row) {
   ) {
     return null;
   }
-  return snapshot;
+  return stripRetiredNewsFields(snapshot);
 }
 
 function createSnapshotLookup(snapshot) {

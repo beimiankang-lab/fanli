@@ -1,3 +1,5 @@
+const { sanitizeProgress } = require('./progress');
+
 const STATUS_LABELS = {
   airing: '连载中',
   ended: '已完结',
@@ -91,6 +93,7 @@ function sanitizeFollowItem(raw) {
   const onsiteStatus = textOrEmpty(raw.onsiteStatus);
   const onsiteLabel = textOrEmpty(raw.onsiteLabel);
   const hasOnsite = Boolean(onsiteLabel) && (onsiteStatus === 'upcoming' || onsiteStatus === 'updated');
+  const progress = sanitizeProgress(raw);
   return {
     subjectId,
     displayName,
@@ -102,6 +105,7 @@ function sanitizeFollowItem(raw) {
     followedAt: textOrEmpty(raw.followedAt),
     nextEpisode,
     nextEpisodeText,
+    ...progress,
     ...(hasOnsite ? { onsiteStatus, onsiteLabel } : {})
   };
 }
@@ -135,10 +139,12 @@ function interpretFollowMutationResult(result) {
   if (typeof result.data.followed !== 'boolean') {
     return { ok: false, message: FALLBACK_MUTATION_MESSAGE };
   }
+  const followed = result.data.followed;
   return {
     ok: true,
-    followed: result.data.followed,
-    subjectId: textOrEmpty(result.data.subjectId)
+    followed,
+    subjectId: textOrEmpty(result.data.subjectId),
+    progress: followed ? sanitizeProgress(result.data) : null
   };
 }
 

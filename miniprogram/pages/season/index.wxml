@@ -1,0 +1,171 @@
+<view class="page season-page">
+  <view class="page-intro">
+    <text class="eyebrow">SEASON · 季度新番</text>
+    <text class="page-title">这一季，想看哪一部？</text>
+    <text class="page-subtitle">从本季到下一季，按季度、星期与类型翻一翻放送快照。每一部都能点开看详情。</text>
+  </view>
+
+  <view class="card placeholder-card" wx:if="{{status === 'loading'}}">
+    <text class="section-title">正在翻开季度新番表</text>
+    <text class="body-copy placeholder-copy">马上把这一季的番剧排好。</text>
+    <view class="skeleton-row">
+      <view class="skeleton-block skeleton-cover"></view>
+      <view class="skeleton-copy">
+        <view class="skeleton-block skeleton-line skeleton-line-long"></view>
+        <view class="skeleton-block skeleton-line skeleton-line-short"></view>
+      </view>
+    </view>
+    <view class="skeleton-row">
+      <view class="skeleton-block skeleton-cover"></view>
+      <view class="skeleton-copy">
+        <view class="skeleton-block skeleton-line skeleton-line-mid"></view>
+        <view class="skeleton-block skeleton-line skeleton-line-short"></view>
+      </view>
+    </view>
+  </view>
+
+  <view class="card placeholder-card" wx:elif="{{status === 'error'}}">
+    <text class="section-title">季度新番暂时没取到</text>
+    <text class="body-copy placeholder-copy">{{errorMessage}}</text>
+    <button class="btn btn-primary" hover-class="is-pressed" bindtap="retryLoad">重新加载</button>
+  </view>
+
+  <block wx:elif="{{status === 'ready'}}">
+    <view class="card season-filter-card">
+      <text class="filter-kicker">季度 Quarter</text>
+      <scroll-view class="season-scroll" scroll-x="true" enable-flex="true" wx:if="{{quarterOptions.length}}">
+        <view class="season-chip-line">
+          <button
+            class="season-chip {{item.key === quarter ? 'season-chip-active' : ''}}"
+            wx:for="{{quarterOptions}}"
+            wx:key="key"
+            data-key="{{item.key}}"
+            bindtap="handleSelectQuarter"
+            hover-class="is-pressed"
+            aria-label="查看{{item.label}}，共 {{item.count}} 部"
+          >
+            <text class="season-chip-label">{{item.label}}</text>
+            <text class="season-chip-count">{{item.count}} 部</text>
+            <text class="season-chip-badge" wx:if="{{item.badgeText}}">{{item.badgeText}}</text>
+          </button>
+        </view>
+      </scroll-view>
+      <text class="body-copy season-empty-copy" wx:else>还没有可选的季度数据。</text>
+
+      <text class="filter-kicker">星期 Weekday</text>
+      <view class="season-weekday-row">
+        <button
+          class="season-weekday-chip {{item.value === weekday ? 'season-weekday-active' : ''}}"
+          wx:for="{{weekdayOptions}}"
+          wx:key="value"
+          data-value="{{item.value}}"
+          bindtap="handleSelectWeekday"
+          hover-class="is-pressed"
+          aria-label="筛选{{item.label}}"
+        >{{item.label}}</button>
+      </view>
+
+      <text class="filter-kicker">类型 Genre</text>
+      <scroll-view class="season-scroll" scroll-x="true" enable-flex="true">
+        <view class="season-chip-line season-genre-line">
+          <button
+            class="season-genre-chip {{item.value === genre ? 'season-genre-active' : ''}}"
+            wx:for="{{genreOptions}}"
+            wx:key="value"
+            data-value="{{item.value}}"
+            bindtap="handleSelectGenre"
+            hover-class="is-pressed"
+            aria-label="筛选类型 {{item.label}}"
+          >{{item.label}}</button>
+        </view>
+      </scroll-view>
+    </view>
+
+    <view class="season-result-head">
+      <view class="season-result-copy">
+        <text class="section-title">{{quarterLabel || '季度新番'}}</text>
+        <text class="body-copy season-result-summary">{{selectionSummary}} · 共 {{itemCount}} 部</text>
+      </view>
+      <button
+        class="season-clear-btn"
+        wx:if="{{filtersActive}}"
+        hover-class="is-pressed"
+        bindtap="clearSeasonFilters"
+      >清空筛选</button>
+    </view>
+
+    <view class="card placeholder-card season-list-card" wx:if="{{itemCount === 0}}">
+      <view class="day-empty season-empty">
+        <view class="empty-art">
+          <view class="empty-tile">
+            <view class="empty-tile-bar"></view>
+            <text class="empty-tile-text">闲季</text>
+          </view>
+          <view class="empty-copy-lines">
+            <view class="empty-line empty-line-long"></view>
+            <view class="empty-line empty-line-mid"></view>
+            <view class="empty-line empty-line-short"></view>
+          </view>
+        </view>
+        <text class="section-title">{{emptyTitle}}</text>
+        <text class="body-copy placeholder-copy placeholder-copy-plain">{{emptyCopy}}</text>
+        <button
+          class="btn btn-primary day-empty-btn"
+          wx:if="{{filtersActive}}"
+          hover-class="is-pressed"
+          bindtap="clearSeasonFilters"
+        >查看全部星期与类型</button>
+        <button
+          class="btn btn-secondary day-empty-btn"
+          wx:else
+          hover-class="is-pressed"
+          bindtap="retryLoad"
+        >重新加载季度新番</button>
+      </view>
+    </view>
+
+    <view class="season-list" wx:else>
+      <view
+        class="card season-item {{item.isCurrentSeason ? 'season-item-current' : ''}}"
+        wx:for="{{items}}"
+        wx:key="subjectId"
+        data-subject-id="{{item.subjectId}}"
+        bindtap="goDetail"
+        hover-class="season-item-pressed"
+        aria-label="查看{{item.title}}的详情"
+      >
+        <image
+          wx:if="{{item.coverUrl}}"
+          class="season-cover"
+          src="{{item.coverUrl}}"
+          mode="aspectFill"
+          lazy-load="true"
+          aria-label="{{item.title}} 封面"
+        ></image>
+        <view wx:else class="season-cover season-cover-fallback">
+          <text class="season-cover-glyph">番</text>
+        </view>
+        <view class="season-copy">
+          <view class="season-title-row">
+            <text class="season-title">{{item.title}}</text>
+          </view>
+          <text class="season-original" wx:if="{{item.originalTitle}}">{{item.originalTitle}}</text>
+          <view class="season-meta-row">
+            <text class="season-status season-status-{{item.status}}">{{item.statusLabel}}</text>
+            <text class="season-meta">{{item.airDateLabel}} · {{item.weekdayLabel}}</text>
+          </view>
+          <view class="season-tags">
+            <text class="season-platform">{{item.platformLabel}}</text>
+            <text class="season-episodes" wx:if="{{item.totalEpisodes > 0}}">全 {{item.totalEpisodes}} 话</text>
+            <text class="season-tag" wx:for="{{item.genres}}" wx:for-item="genre" wx:key="*this">{{genre}}</text>
+          </view>
+        </view>
+        <text class="season-chevron" aria-hidden="true">›</text>
+      </view>
+    </view>
+
+    <view class="season-footnote">
+      <text class="footnote">季度新番来自云端放送快照；日期、星期与类型可能随官方公布调整，请以播出平台为准。</text>
+    </view>
+  </block>
+</view>

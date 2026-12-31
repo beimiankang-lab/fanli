@@ -1,4 +1,8 @@
-const { interpretWeekResult, describeEmptySelection } = require('../../utils/calendar-result');
+const {
+  interpretWeekResult,
+  describeEmptySelection,
+  filterWeekDays
+} = require('../../utils/calendar-result');
 
 const CLOUD_ERROR_MESSAGE = '未能连接云端获取新番放送表。请确认云环境 ID 与 api 已部署，然后重试。';
 
@@ -15,6 +19,41 @@ function getInitialIndex(days) {
   return todayIndex >= 0 ? todayIndex : 0;
 }
 
+function buildWeekView(outcome, selectedIndex, onlyFollowed) {
+  const filtered = filterWeekDays(outcome, onlyFollowed === true);
+  const days = filtered.days;
+  const index = clampIndex(selectedIndex, days);
+  const day = days[index];
+  const empty = describeEmptySelection({
+    totalCount: outcome.totalCount,
+    syncState: outcome.syncState
+  }, day, {
+    onlyFollowed: onlyFollowed === true,
+    followedWeekCount: filtered.followedWeekCount,
+    hasFollowed: (outcome.followedSubjectIds || []).length > 0
+  });
+  return { days, index, day, empty, totalCount: filtered.totalCount, followedWeekCount: filtered.followedWeekCount };
+}
+
+function viewData(view, onlyFollowed, outcome) {
+  return {
+    days: view.days,
+    selectedIndex: view.index,
+    selectedDateKey: view.day.dateKey,
+    selectedWeekdayLabel: view.day.weekdayLabel,
+    selectedDateLabel: view.day.dateLabel,
+    selectedCount: view.day.count,
+    selectedItems: view.day.items,
+    weekCount: view.totalCount,
+    followedWeekCount: view.followedWeekCount,
+    hasFollowed: (outcome.followedSubjectIds || []).length > 0,
+    filterFollowed: onlyFollowed === true,
+    errorMessage: '',
+    emptyTitle: view.empty.title,
+    emptyCopy: view.empty.copy
+  };
+}
+
 Page({
   data: {
     status: 'loading',
@@ -27,6 +66,9 @@ Page({
     selectedItems: [],
     weekRangeLabel: '',
     weekCount: 0,
+    followedWeekCount: 0,
+    hasFollowed: false,
+    filterFollowed: false,
     todayKey: '',
     isCurrentWeek: false,
     syncState: 'never',
@@ -73,7 +115,7 @@ Page({
       const selectedIndex = requestedWeekStart
         ? clampIndex(previousIndex, outcome.days)
         : getInitialIndex(outcome.days);
-      this.applyWeek(outcome, selectedIndex);
+      this.applyWeek(outcome, selectedIndex, this.data.filterFollowed === true);
     }).catch((error) => {
       if (requestId !== this._requestId) {
         return;
@@ -83,36 +125,21 @@ Page({
     });
   },
 
-  applyWeek(outcome, selectedIndex) {
+  applyWeek(outcome, selectedIndex, onlyFollowed) {
     this._allWeek = outcome;
-    const days = outcome.days;
-    const index = clampIndex(selectedIndex, days);
-    const day = days[index];
-    const empty = describeEmptySelection({
-      totalCount: outcome.totalCount,
-      syncState: outcome.syncState
-    }, day);
+    const filter = onlyFollowed === true;
+    const view = buildWeekView(outcome, selectedIndex, filter);
     this.setData({
       status: 'ready',
-      days,
-      selectedIndex: index,
-      selectedDateKey: day.dateKey,
-      selectedWeekdayLabel: day.weekdayLabel,
-      selectedDateLabel: day.dateLabel,
-      selectedCount: day.count,
-      selectedItems: day.items,
       weekRangeLabel: outcome.rangeLabel,
-      weekCount: outcome.totalCount,
       todayKey: outcome.todayKey,
       isCurrentWeek: outcome.isCurrentWeek,
       syncState: outcome.syncState,
       syncLabel: outcome.syncLabel,
       syncNotice: outcome.syncNotice,
-      errorMessage: '',
-      emptyTitle: empty.title,
-      emptyCopy: empty.copy,
       prevWeekStart: outcome.prevWeekStart,
-      nextWeekStart: outcome.nextWeekStart
+      nextWeekStart: outcome.nextWeekStart,
+      ...viewData(view, filter, outcome)
     });
   },
 
@@ -121,11 +148,14 @@ Page({
       return;
     }
     this._allWeek = null;
+    this._weekView = null;
     this.setData({
       status: 'error',
       days: [],
       selectedCount: 0,
       selectedItems: [],
+      followedWeekCount: 0,
+      hasFollowed: false,
       syncNotice: '',
       errorMessage: message
     });
@@ -167,25 +197,27 @@ Page({
     if (!Number.isInteger(index) || index < 0 || index >= days.length) {
       return;
     }
-    const day = days[index];
-    const empty = describeEmptySelection({
-      totalCount: this._allWeek.totalCount,
-      syncState: this._allWeek.syncState
-    }, day);
-    this.setData({
-      selectedIndex: index,
-      selectedDateKey: day.dateKey,
-      selectedWeekdayLabel: day.weekdayLabel,
-      selectedDateLabel: day.dateLabel,
-      selectedCount: day.count,
-      selectedItems: day.items,
-      emptyTitle: empty.title,
-      emptyCopy: empty.copy
-    });
+    const view = buildWeekView(this._allWeek, index, this.data.filterFollowed === true);
+    this._weekView = view;
+    this.setData(viewData(view, this.data.filterFollowed === true, this._allWeek));
+  },
+
+  toggleFollowedFilter() {
+    if (this.data.status !== 'ready' || !this._allWeek) {
+      return;
+    }
+    const next = this.data.filterFollowed !== true;
+    const view = buildWeekView(this._allWeek, this.data.selectedIndex, next);
+    this._weekView = view;
+    this.setData(viewData(view, next, this._allWeek));
   },
 
   goSearch() {
     wx.navigateTo({ url: '/pages/search/index' });
+  },
+
+  goSeason() {
+    wx.navigateTo({ url: '/pages/season/index' });
   },
 
   goDetail(event) {

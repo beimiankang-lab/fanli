@@ -33,6 +33,11 @@ test('snapshot URLs use UTC dates with two fallback days and strip trailing slas
 test('snapshot source falls back to yesterday when today file is not published yet', async () => {
   const calls = [];
   const snapshot = makeSnapshot();
+  const legacySnapshot = Object.assign({}, snapshot, {
+    news: [{ id: 'legacy-article', title: '旧版聚合内容' }],
+    newsUpdatedAt: '2026-12-26T00:15:00.000Z',
+    newsSource: 'gnn'
+  });
   const source = createSnapshotSource({
     baseUrl: 'https://cdn.example/snapshots',
     now: () => new Date(NOW),
@@ -41,13 +46,17 @@ test('snapshot source falls back to yesterday when today file is not published y
       if (calls.length === 1) {
         throw codedError('SNAPSHOT_NOT_FOUND');
       }
-      return { payload: JSON.stringify(snapshot) };
+      return { payload: JSON.stringify(legacySnapshot) };
     },
     timeoutMs: 2400,
     budgetMs: 10000
   });
   const result = await source.fetchSnapshot();
   assert.equal(result.subjects[0].id, '1');
+  assert.deepEqual(result, snapshot);
+  for (const field of ['news', 'newsUpdatedAt', 'newsSource']) {
+    assert.equal(Object.prototype.hasOwnProperty.call(result, field), false, `${field} should be stripped before saving`);
+  }
   assert.equal(calls.length, 2);
   assert.match(calls[0].url, /airing-2026-12-25\.json$/);
   assert.match(calls[1].url, /airing-2026-12-24\.json$/);

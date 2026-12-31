@@ -13,7 +13,7 @@
         <text class="about-slogan">{{brand.slogan}}</text>
       </view>
     </view>
-    <text class="body-copy about-desc">番历把动漫资讯、每周新番放送和你的个人追番清单放在一起。</text>
+    <text class="body-copy about-desc">番历把每周新番放送和你的个人追番清单放在一起。</text>
   </view>
 
   <view class="card card-gap">
@@ -59,6 +59,15 @@
           </view>
           <text class="follow-original" wx:if="{{item.originalName}}">{{item.originalName}}</text>
           <text class="onsite-badge onsite-badge-{{item.onsiteStatus}}" wx:if="{{item.onsiteLabel}}">{{item.onsiteLabel}}</text>
+          <view class="follow-progress">
+            <view class="follow-progress-head">
+              <text class="follow-progress-text">{{item.progressText}}</text>
+              <text class="follow-progress-percent" wx:if="{{item.totalEpisodes}}">{{item.progressPercent}}%</text>
+            </view>
+            <view class="progress-track follow-progress-track" wx:if="{{item.totalEpisodes}}">
+              <view class="progress-fill {{item.isCompleted ? 'progress-fill-done' : ''}}" style="width: {{item.progressPercent}}%;"></view>
+            </view>
+          </view>
           <text class="follow-next {{item.isEnded ? 'follow-next-ended' : ''}}">{{item.nextEpisodeText}}</text>
         </view>
         <button
@@ -80,13 +89,6 @@
     <view class="source-list">
       <view class="source-row">
         <view class="source-dot source-dot-primary"></view>
-        <view class="source-copy">
-          <text class="source-label">巴哈姆特 GNN</text>
-          <text class="source-desc">动漫资讯的标题、摘要与原文链接</text>
-        </view>
-      </view>
-      <view class="source-row">
-        <view class="source-dot source-dot-accent"></view>
         <view class="source-copy">
           <text class="source-label">Bangumi</text>
           <text class="source-desc">放送日历、番剧资料、单集与评分</text>

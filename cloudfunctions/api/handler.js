@@ -15,9 +15,17 @@ const {
 } = require('./shared/detail');
 const {
   buildFollowItems,
-  createFollowRecord
+  createFollowRecord,
+  deriveProgress,
+  parseWatchedThrough
 } = require('./shared/follows');
-const { buildNewsResponse } = require('./shared/news');
+const {
+  createNoteRecord,
+  emptyNoteView,
+  presentNote,
+  validateNoteInput
+} = require('./shared/notes');
+const { buildSeasonIndex } = require('./shared/seasons');
 
 const SERVICE_NAME = 'api';
 
@@ -64,26 +72,35 @@ function createApiHandler(options) {
     return typeof raw === 'string' ? raw.trim() : '';
   }
 
-  async function readFollowRecord(subjectId) {
-    if (
-      typeof getOpenid !== 'function' ||
-      typeof repository.getFollow !== 'function'
-    ) {
-      return null;
-    }
-    const openid = await readContextOpenid();
-    if (!openid) {
-      return null;
-    }
-    const follow = await repository.getFollow(openid, subjectId);
-    return follow && typeof follow === 'object' ? follow : null;
-  }
-
   async function readDetailResponse(detailView, subjectId) {
-    const follow = await readFollowRecord(subjectId);
+    const openid = await readContextOpenid();
+    let follow = null;
+    let note = null;
+    let noteLoadFailed = false;
+    if (openid && typeof repository.getFollow === 'function') {
+      follow = await repository.getFollow(openid, subjectId);
+      if (!follow || typeof follow !== 'object') {
+        follow = null;
+      }
+    }
+    if (openid && typeof repository.getNote === 'function') {
+      try {
+        note = await repository.getNote(openid, subjectId);
+      } catch (error) {
+        if (logger && typeof logger.warn === 'function') {
+          logger.warn('[api] 读取私人笔记失败', error);
+        }
+        note = null;
+        noteLoadFailed = true;
+      }
+    }
+    const progress = deriveProgress(follow, detailView.subject);
     return success({
       ...detailView,
-      isFollowed: Boolean(follow)
+      isFollowed: Boolean(follow),
+      ...progress,
+      personalNote: note && typeof note === 'object' ? presentNote(note) : emptyNoteView(),
+      noteLoadFailed
     });
   }
 
@@ -169,18 +186,39 @@ function createApiHandler(options) {
     const subjects = subjectIds.length ? await repository.getSubjectsByIds(subjectIds) : [];
     const view = buildWeekView({ episodes, subjects, now: nowDate, weekStart });
     const sync = await repository.getSyncStatus();
+    const followedSubjectIds = [];
+    const openid = await readContextOpenid();
+    if (openid && typeof repository.listFollowedSubjectIds === 'function') {
+      const rawFollowedIds = await repository.listFollowedSubjectIds(openid);
+      const followedSeen = new Set();
+      (Array.isArray(rawFollowedIds) ? rawFollowedIds : []).forEach((value) => {
+        const id = normalizeSubjectId(value);
+        if (id && !followedSeen.has(id)) {
+          followedSeen.add(id);
+          followedSubjectIds.push(id);
+        }
+      });
+    }
     return success({
       ...view,
-      sync: presentSyncStatus(sync)
+      sync: presentSyncStatus(sync),
+      followedSubjectIds
     });
   }
 
-  async function getNews() {
+  async function getSeasonIndex() {
     if (typeof repository.getAiringSnapshot !== 'function') {
-      throw new Error('repository does not support getNews');
+      throw new Error('repository does not support getSeasonIndex');
     }
     const snapshot = await repository.getAiringSnapshot();
-    return success(buildNewsResponse(snapshot));
+    if (!snapshot || !Array.isArray(snapshot.subjects) || snapshot.subjects.length === 0) {
+      return failure('SNAPSHOT_UNAVAILABLE', '季度新番数据还没准备好，请稍后再试。');
+    }
+    const index = buildSeasonIndex({
+      subjects: snapshot.subjects,
+      now: now()
+    });
+    return success(index);
   }
 
   async function search(event) {
@@ -393,20 +431,24 @@ function createApiHandler(options) {
     }
     const existing = await repository.getFollow(openid, subjectId);
     if (existing) {
+      const existingProgress = deriveProgress(existing, subject);
       return success({
         followed: true,
         subjectId,
         followedAt: existing.followedAt || '',
-        alreadyFollowed: true
+        alreadyFollowed: true,
+        ...existingProgress
       });
     }
     const record = createFollowRecord({ openid, subjectId, now: now() });
     await repository.saveFollow(record);
+    const newProgress = deriveProgress(record, subject);
     return success({
       followed: true,
       subjectId,
       followedAt: record.followedAt,
-      alreadyFollowed: false
+      alreadyFollowed: false,
+      ...newProgress
     });
   }
 
@@ -430,6 +472,137 @@ function createApiHandler(options) {
     });
   }
 
+  async function updateProgress(event) {
+    if (
+      typeof repository.getSubjectById !== 'function' ||
+      typeof repository.getFollow !== 'function' ||
+      typeof repository.saveFollow !== 'function'
+    ) {
+      throw new Error('repository does not support updateProgress');
+    }
+    const subjectId = normalizeSubjectId(event && event.subjectId);
+    if (!subjectId) {
+      return failure('INVALID_ARGUMENT', 'subjectId 需要是有效的番剧 ID。');
+    }
+    const openid = await readContextOpenid();
+    if (!openid) {
+      return failure('UNAUTHENTICATED', '无法识别微信身份，请稍后重试。');
+    }
+    const subject = await repository.getSubjectById(subjectId);
+    if (!subject) {
+      return failure('SUBJECT_NOT_FOUND', '没有找到这部番剧，暂时不能记录进度。');
+    }
+    const follow = await repository.getFollow(openid, subjectId);
+    if (!follow || typeof follow !== 'object') {
+      return failure('FOLLOW_NOT_FOUND', '请先追番，再记录看到第几话。');
+    }
+    const watchedThrough = parseWatchedThrough(event && event.watchedThrough, subject.totalEpisodes);
+    if (watchedThrough === null) {
+      return failure('INVALID_PROGRESS', '观看进度需要是 0 到总集数之间的整数。');
+    }
+    const progressUpdatedAt = now().toISOString();
+    const record = {
+      ...follow,
+      watchedThrough,
+      progressUpdatedAt,
+      updatedAt: progressUpdatedAt
+    };
+    await repository.saveFollow(record);
+    return success({
+      subjectId,
+      ...deriveProgress(record, subject),
+      progressUpdatedAt
+    });
+  }
+
+  function noteValidationMessage(code) {
+    if (code === 'INVALID_RATING') {
+      return '评分需要是 1 到 5 星之间的整数，或留空。';
+    }
+    if (code === 'INVALID_NOTE') {
+      return '私人笔记不能超过 1000 个字符。';
+    }
+    if (code === 'INVALID_TAGS') {
+      return '标签最多 5 个，每个最多 12 个字符。';
+    }
+    return '私人记录的内容无法保存，请检查后再试。';
+  }
+
+  async function saveNote(event) {
+    if (
+      typeof repository.getSubjectById !== 'function' ||
+      typeof repository.getNote !== 'function' ||
+      typeof repository.saveNote !== 'function' ||
+      typeof repository.deleteNote !== 'function'
+    ) {
+      throw new Error('repository does not support saveNote');
+    }
+    const subjectId = normalizeSubjectId(event && event.subjectId);
+    if (!subjectId) {
+      return failure('INVALID_ARGUMENT', 'subjectId 需要是有效的番剧 ID。');
+    }
+    const openid = await readContextOpenid();
+    if (!openid) {
+      return failure('UNAUTHENTICATED', '无法识别微信身份，请稍后重试。');
+    }
+    const validation = validateNoteInput({
+      rating: event && event.rating,
+      note: event && event.note,
+      tags: event && event.tags
+    });
+    if (!validation.ok) {
+      return failure(validation.code, noteValidationMessage(validation.code));
+    }
+    const subject = await repository.getSubjectById(subjectId);
+    if (!subject) {
+      return failure('SUBJECT_NOT_FOUND', '没有找到这部番剧，暂时不能保存私人记录。');
+    }
+    const existing = await repository.getNote(openid, subjectId);
+    if (!validation.value.rating && !validation.value.note && validation.value.tags.length === 0) {
+      const removed = existing ? await repository.deleteNote(openid, subjectId) : 0;
+      return success({
+        subjectId,
+        ...emptyNoteView(),
+        deleted: Boolean(removed || existing)
+      });
+    }
+    const record = createNoteRecord({
+      openid,
+      subjectId,
+      now: now(),
+      ...validation.value
+    });
+    if (existing && typeof existing.createdAt === 'string' && existing.createdAt.trim()) {
+      record.createdAt = existing.createdAt.trim();
+    }
+    await repository.saveNote(record);
+    return success({
+      subjectId,
+      ...presentNote(record),
+      deleted: false
+    });
+  }
+
+  async function deleteNote(event) {
+    if (typeof repository.deleteNote !== 'function') {
+      throw new Error('repository does not support deleteNote');
+    }
+    const subjectId = normalizeSubjectId(event && event.subjectId);
+    if (!subjectId) {
+      return failure('INVALID_ARGUMENT', 'subjectId 需要是有效的番剧 ID。');
+    }
+    const openid = await readContextOpenid();
+    if (!openid) {
+      return failure('UNAUTHENTICATED', '无法识别微信身份，请稍后重试。');
+    }
+    const removed = await repository.deleteNote(openid, subjectId);
+    return success({
+      subjectId,
+      ...emptyNoteView(),
+      removed: Boolean(removed)
+    });
+  }
+
   async function handle(event) {
     const action = event && typeof event === 'object' ? event.action : undefined;
 
@@ -443,8 +616,8 @@ function createApiHandler(options) {
       if (action === 'getWeek') {
         return await getWeek(event);
       }
-      if (action === 'getNews') {
-        return await getNews();
+      if (action === 'getSeasonIndex') {
+        return await getSeasonIndex();
       }
       if (action === 'search') {
         return await search(event);
@@ -460,6 +633,15 @@ function createApiHandler(options) {
       }
       if (action === 'unfollow') {
         return await unfollow(event);
+      }
+      if (action === 'updateProgress') {
+        return await updateProgress(event);
+      }
+      if (action === 'saveNote') {
+        return await saveNote(event);
+      }
+      if (action === 'deleteNote') {
+        return await deleteNote(event);
       }
       return failure('UNKNOWN_ACTION', '不支持的接口操作。');
     } catch (error) {

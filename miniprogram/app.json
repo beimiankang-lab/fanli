@@ -1,10 +1,10 @@
 {
   "pages": [
-    "pages/news/index",
     "pages/calendar/index",
     "pages/mine/index",
     "pages/search/index",
-    "pages/detail/index"
+    "pages/detail/index",
+    "pages/season/index"
   ],
   "window": {
     "navigationBarTitleText": "番历",
@@ -21,12 +21,6 @@
     "backgroundColor": "@tabBgColor",
     "borderStyle": "@tabBorderStyle",
     "list": [
-      {
-        "pagePath": "pages/news/index",
-        "text": "资讯",
-        "iconPath": "@tabNewsIcon",
-        "selectedIconPath": "@tabNewsIconActive"
-      },
       {
         "pagePath": "pages/calendar/index",
         "text": "新番",

@@ -492,3 +492,236 @@
   margin-top: 0;
   margin-bottom: 0;
 }
+
+.progress-card,
+.personal-note-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+}
+
+.progress-card .detail-card-head,
+.personal-note-card .detail-card-head {
+  margin-bottom: 0;
+}
+
+.progress-summary {
+  color: var(--color-text);
+  font-size: 30rpx;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.progress-remaining {
+  color: var(--color-text-secondary);
+  font-size: 24rpx;
+  line-height: 1.5;
+}
+
+.progress-actions {
+  display: flex;
+  align-items: stretch;
+  gap: 14rpx;
+  margin-top: 4rpx;
+}
+
+button.progress-step-btn,
+button.progress-finish-btn {
+  flex: 1;
+  width: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 78rpx;
+  margin: 0;
+  padding: 0 12rpx;
+  border: 2rpx solid var(--color-border);
+  border-radius: 20rpx;
+  background-color: var(--color-surface-soft);
+  color: var(--color-text);
+  font-size: 27rpx;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+button.progress-step-btn-primary {
+  border-color: transparent;
+  background-color: var(--color-primary-soft);
+  color: var(--color-primary-strong);
+}
+
+button.progress-finish-btn {
+  flex: 1.25;
+  border-color: transparent;
+  background-color: var(--color-action-bg);
+  color: var(--color-action-text);
+}
+
+button.progress-step-btn[disabled],
+button.progress-finish-btn[disabled] {
+  opacity: 0.45;
+}
+
+.progress-hint {
+  display: block;
+  color: var(--color-text-secondary);
+  font-size: 24rpx;
+  line-height: 1.55;
+}
+
+.detail-inline-notice {
+  margin: 0;
+}
+
+.note-rating-view {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8rpx;
+}
+
+.note-star {
+  color: var(--color-border);
+  font-size: 34rpx;
+  line-height: 1.2;
+}
+
+.note-star-on {
+  color: var(--color-accent);
+}
+
+.note-rating-text {
+  margin-left: 6rpx;
+  color: var(--color-text-secondary);
+  font-size: 25rpx;
+  line-height: 1.5;
+}
+
+.note-body {
+  padding: 20rpx 24rpx;
+  border-radius: 20rpx;
+  background-color: var(--color-surface-soft);
+  color: var(--color-text);
+  font-size: 28rpx;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.note-empty-hint {
+  color: var(--color-text-secondary);
+  font-size: 25rpx;
+  line-height: 1.6;
+}
+
+.note-tags {
+  margin-top: 2rpx;
+}
+
+button.note-action-btn {
+  width: auto;
+  align-self: flex-start;
+  min-height: 72rpx;
+  margin-top: 6rpx;
+  padding: 0 30rpx;
+  border-radius: 20rpx;
+  font-size: 27rpx;
+}
+
+.note-field-label {
+  display: block;
+  margin-top: 6rpx;
+  color: var(--color-text);
+  font-size: 26rpx;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.note-star-picker {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+}
+
+button.note-star-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 76rpx;
+  height: 76rpx;
+  margin: 0;
+  padding: 0;
+  border-radius: 20rpx;
+  background-color: var(--color-surface-soft);
+  color: var(--color-border);
+  font-size: 42rpx;
+  line-height: 1;
+}
+
+button.note-star-btn.note-star-on {
+  background-color: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+
+.note-textarea {
+  width: 100%;
+  min-height: 170rpx;
+  padding: 20rpx 24rpx;
+  border: 2rpx solid var(--color-border);
+  border-radius: 20rpx;
+  background-color: var(--color-surface-soft);
+  color: var(--color-text);
+  font-size: 28rpx;
+  line-height: 1.65;
+}
+
+.note-tag-input {
+  width: 100%;
+  height: 82rpx;
+  padding: 0 24rpx;
+  border: 2rpx solid var(--color-border);
+  border-radius: 20rpx;
+  background-color: var(--color-surface-soft);
+  color: var(--color-text);
+  font-size: 27rpx;
+}
+
+.note-field-hint {
+  display: block;
+  color: var(--color-text-secondary);
+  font-size: 23rpx;
+  line-height: 1.55;
+}
+
+.note-form-actions {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  margin-top: 6rpx;
+}
+
+button.note-form-btn {
+  flex: 1;
+  width: auto;
+  min-height: 82rpx;
+  padding: 0 20rpx;
+  border-radius: 20rpx;
+  font-size: 28rpx;
+}
+
+.note-status {
+  display: block;
+  padding: 16rpx 20rpx;
+  border-radius: 18rpx;
+  background-color: var(--color-surface-soft);
+  color: var(--color-text-secondary);
+  font-size: 25rpx;
+  line-height: 1.55;
+}
+
+.note-privacy {
+  display: block;
+  color: var(--color-text-tertiary);
+  font-size: 22rpx;
+  line-height: 1.55;
+}

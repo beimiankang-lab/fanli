@@ -1,5 +1,10 @@
+const { sanitizeProgress } = require('./progress');
+const { emptyPersonalNote, sanitizePersonalNote } = require('./personal-note');
+
 const FALLBACK_MESSAGE = '详情暂时不可用，请稍后重试。';
 const FALLBACK_LAG_NOTICE = '资料来自 Bangumi 社区，可能滞后或缺失。';
+const FALLBACK_PROGRESS_MESSAGE = '观看进度暂时没有保存，请稍后重试。';
+const FALLBACK_NOTE_MESSAGE = '私人记录暂时没有保存，请稍后重试。';
 
 function textOrEmpty(value) {
   if (typeof value === 'string') {
@@ -29,6 +34,12 @@ function positiveInteger(value) {
 
 function isHttpUrl(value) {
   return typeof value === 'string' && /^https?:\/\//i.test(value.trim());
+}
+
+function errorMessage(result, fallback) {
+  return result && result.error && typeof result.error.message === 'string' && result.error.message.trim()
+    ? result.error.message.trim()
+    : fallback;
 }
 
 function list(value) {
@@ -166,7 +177,41 @@ function interpretSuccess(data) {
     fromCache: data.fromCache === true,
     isFollowed,
     subject,
-    episodes: data.episodes.filter((episode) => episode && typeof episode === 'object').map(sanitizeEpisode)
+    episodes: data.episodes.filter((episode) => episode && typeof episode === 'object').map(sanitizeEpisode),
+    progress: sanitizeProgress(data, subject.totalEpisodes),
+    personalNote: sanitizePersonalNote(data.personalNote),
+    noteLoadFailed: data.noteLoadFailed === true
+  };
+}
+
+function interpretProgressResult(result) {
+  if (!result || result.ok !== true || !result.data || typeof result.data !== 'object') {
+    return { ok: false, message: errorMessage(result, FALLBACK_PROGRESS_MESSAGE) };
+  }
+  const data = result.data;
+  if (!textOrEmpty(data.subjectId) || typeof data.watchedThrough !== 'number' || !Number.isInteger(data.watchedThrough)) {
+    return { ok: false, message: FALLBACK_PROGRESS_MESSAGE };
+  }
+  return {
+    ok: true,
+    subjectId: textOrEmpty(data.subjectId),
+    progress: sanitizeProgress(data)
+  };
+}
+
+function interpretNoteResult(result) {
+  if (!result || result.ok !== true || !result.data || typeof result.data !== 'object') {
+    return { ok: false, message: errorMessage(result, FALLBACK_NOTE_MESSAGE) };
+  }
+  const data = result.data;
+  if (!textOrEmpty(data.subjectId) || !Object.prototype.hasOwnProperty.call(data, 'hasContent')) {
+    return { ok: false, message: FALLBACK_NOTE_MESSAGE };
+  }
+  return {
+    ok: true,
+    subjectId: textOrEmpty(data.subjectId),
+    note: sanitizePersonalNote(data),
+    deleted: data.deleted === true || data.removed === true
   };
 }
 
@@ -181,8 +226,13 @@ function interpretDetailError(result) {
 
 module.exports = {
   FALLBACK_MESSAGE,
+  FALLBACK_NOTE_MESSAGE,
+  FALLBACK_PROGRESS_MESSAGE,
+  emptyPersonalNote,
   interpretDetailResult,
   interpretDetailError,
+  interpretNoteResult,
+  interpretProgressResult,
   sanitizeEpisode,
   sanitizeSubject
 };

@@ -1,11 +1,16 @@
 const { buildAiringSnapshot } = require('../shared/airing');
 const { applyPreciseTimes } = require('../shared/precision');
 const { getBeijingDateKey, getWeekdayFromDateKey, addDaysToDateKey } = require('../shared/time');
+const {
+  getQuarterFromDateKey,
+  getQuarterEndDateKey,
+  getSeasonWindow,
+  normalizeGenreList
+} = require('../shared/seasons');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const WINDOW_PAST_DAYS = 170;
 const WINDOW_FUTURE_DAYS = 45;
-const ACTIVE_GRACE_DAYS = 14;
 const MAX_EPISODES_WITHOUT_TOTAL = 52;
 const ANILIST_BATCH_SIZE = 30;
 const ANILIST_QUERY = [
@@ -13,7 +18,7 @@ const ANILIST_QUERY = [
   '  Page(page: 1, perPage: 50) {',
   '    media(id_in: $ids, type: ANIME) {',
   '      id title { native romaji english } description(asHtml: false)',
-  '      coverImage { extraLarge large } episodes countryOfOrigin',
+  '      coverImage { extraLarge large } episodes countryOfOrigin genres',
   '    }',
   '  }',
   '}'
@@ -54,11 +59,29 @@ function siteId(item, siteName) {
   return site && /^\d+$/.test(String(site.id)) && Number(site.id) > 0 ? String(site.id) : null;
 }
 
-function selectPublicItems(items, nowDate) {
+function getPublicSelectionBounds(nowDate) {
   const todayKey = getBeijingDateKey(nowDate);
-  const lowerKey = addDaysToDateKey(todayKey, -WINDOW_PAST_DAYS);
-  const upperKey = addDaysToDateKey(todayKey, WINDOW_FUTURE_DAYS);
-  const activeSinceKey = addDaysToDateKey(todayKey, -ACTIVE_GRACE_DAYS);
+  const historyKey = addDaysToDateKey(todayKey, -WINDOW_PAST_DAYS);
+  const historyQuarter = getQuarterFromDateKey(historyKey);
+  // Start at a quarter boundary so every quarter shown by the season index is
+  // complete instead of a partial selection from the middle of that quarter.
+  const lowerKey = historyQuarter
+    ? `${historyQuarter.year}-${pad2(historyQuarter.startMonth)}-01`
+    : historyKey;
+  const baselineUpperKey = addDaysToDateKey(todayKey, WINDOW_FUTURE_DAYS);
+  const seasonWindow = getSeasonWindow(nowDate);
+  const nextQuarterEnd = seasonWindow ? getQuarterEndDateKey(seasonWindow.nextQuarter) : null;
+  // The season index must be able to show the next quarter even when it is
+  // more than 45 days away. Keep the regular window and extend through the
+  // end of next season, so every next-season entry is available.
+  const upperKey = nextQuarterEnd && nextQuarterEnd > baselineUpperKey
+    ? nextQuarterEnd
+    : baselineUpperKey;
+  return { todayKey, lowerKey, upperKey };
+}
+
+function selectPublicItems(items, nowDate) {
+  const { lowerKey, upperKey } = getPublicSelectionBounds(nowDate);
   return (Array.isArray(items) ? items : []).filter((item) => {
     if (!item || item.lang !== 'ja' || !['tv', 'web'].includes(item.type)) {
       return false;
@@ -76,12 +99,18 @@ function selectPublicItems(items, nowDate) {
     }
     if (item.end) {
       const endKey = getBeijingDateKey(item.end);
-      if (endKey && endKey < activeSinceKey) {
+      // Season lists include shows that already finished in the quarter.
+      // Only reject an end date that contradicts the start date.
+      if (endKey && endKey < startKey) {
         return false;
       }
     }
     return Boolean(parseBroadcast(item));
   });
+}
+
+function pad2(value) {
+  return String(value).padStart(2, '0');
 }
 
 async function fetchAnilistMetadata(ids, requestJson, logger) {
@@ -184,6 +213,7 @@ function buildPublicSnapshot({ items, anilistMetadata, nowDate }) {
       name_cn: nameCn,
       summary,
       eps: knownTotal || 0,
+      genres: normalizeGenreList(media && media.genres),
       images: cover ? { large: cover } : {},
       date: startKey,
       infobox: []
@@ -245,6 +275,7 @@ async function createPublicSnapshot({ items, requestJson, now, logger }) {
 
 module.exports = {
   parseBroadcast,
+  getPublicSelectionBounds,
   selectPublicItems,
   fetchAnilistMetadata,
   buildPublicSnapshot,

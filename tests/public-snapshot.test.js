@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
+  getPublicSelectionBounds,
   parseBroadcast,
   selectPublicItems,
   buildPublicSnapshot
@@ -44,17 +45,44 @@ test('parseBroadcast accepts weekly R/ISO/PnD schedules only', () => {
 });
 
 test('selectPublicItems keeps current Japanese TV/WEB candidates and drops old or malformed rows', () => {
+  const earlyEndedCurrent = item({
+    sites: [{ site: 'bangumi', id: '393011' }, { site: 'anilist', id: '999011' }],
+    end: '2026-11-12T13:30:00.000Z'
+  });
+  const nextQuarter = item({
+    sites: [{ site: 'bangumi', id: '393012' }, { site: 'anilist', id: '999012' }],
+    begin: '2027-03-20T13:30:00.000Z',
+    broadcast: 'R/2027-03-20T13:30:00.000Z/P7D',
+    end: '2027-03-31T13:30:00.000Z'
+  });
   const items = [
     item(),
+    earlyEndedCurrent,
+    nextQuarter,
     item({ lang: 'zh', title: '国漫' }),
     item({ type: 'movie' }),
     item({ begin: '2025-01-01T00:00:00.000Z', broadcast: 'R/2025-01-01T00:00:00.000Z/P7D' }),
+    item({ begin: '2026-06-30T00:00:00.000Z', broadcast: 'R/2026-06-30T00:00:00.000Z/P7D' }),
     item({ begin: '2026-12-01T00:00:00.000Z', end: '2026-11-01T00:00:00.000Z', broadcast: 'R/2026-12-01T00:00:00.000Z/P7D' }),
     item({ begin: '2026-12-01T00:00:00.000Z', broadcast: '' })
   ];
   const selected = selectPublicItems(items, NOW);
-  assert.equal(selected.length, 1);
-  assert.equal(selected[0].sites[0].id, '393010');
+  assert.deepEqual(selected.map((entry) => entry.sites[0].id), ['393010', '393011', '393012']);
+});
+
+test('public snapshot selection covers whole displayed quarters including early-ended current shows', () => {
+  const boundaries = getPublicSelectionBounds(new Date('2026-12-31T04:00:00.000Z'));
+  assert.equal(boundaries.todayKey, '2026-12-31');
+  assert.equal(boundaries.lowerKey, '2026-07-01');
+  assert.equal(boundaries.upperKey, '2027-03-31');
+  assert.equal('activeSinceKey' in boundaries, false);
+
+  const earlyNovember = item({
+    sites: [{ site: 'bangumi', id: '393013' }],
+    begin: '2026-10-07T13:30:00.000Z',
+    end: '2026-11-12T13:30:00.000Z'
+  });
+  assert.equal(selectPublicItems([earlyNovember], new Date('2026-12-31T04:00:00.000Z')).length, 1);
 });
 
 test('buildPublicSnapshot uses bangumi-data schedules, AniList JP covers and exact Beijing times', () => {

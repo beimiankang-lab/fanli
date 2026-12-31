@@ -51,8 +51,8 @@ function makeFakeDatabase(seededIndexes = {}) {
   };
 }
 
-test('init:cloud covers the four collections and query fields used by the two cloud functions', () => {
-  assert.deepEqual(script.COLLECTION_SPECS.map((item) => item.name), ['meta', 'subjects', 'episodes', 'follows']);
+test('init:cloud covers the five collections and query fields used by the two cloud functions', () => {
+  assert.deepEqual(script.COLLECTION_SPECS.map((item) => item.name), ['meta', 'subjects', 'episodes', 'follows', 'notes']);
   const declared = new Set(script.COLLECTION_SPECS.map((item) => item.name));
   for (const relativePath of [
     'cloudfunctions/api/index.js',
@@ -81,11 +81,11 @@ test('initializeCloudDatabase is idempotent: creates all collections, ADMINONLY 
   const first = await script.initializeCloudDatabase(options);
   assert.equal(first.envId, 'env-test');
   assert.deepEqual(first.warnings, []);
-  assert.deepEqual(first.collections.map((item) => item.name), ['meta', 'subjects', 'episodes', 'follows']);
+  assert.deepEqual(first.collections.map((item) => item.name), ['meta', 'subjects', 'episodes', 'follows', 'notes']);
   assert.equal(first.collections.every((item) => item.created), true);
-  assert.equal(database.calls.createCollectionIfNotExists.length, 4);
+  assert.equal(database.calls.createCollectionIfNotExists.length, 5);
   assert.equal(database.calls.createCollectionIfNotExists.every((item) => item.aclTag === 'ADMINONLY'), true);
-  assert.equal(database.calls.modifySafeRule.length, 4);
+  assert.equal(database.calls.modifySafeRule.length, 5);
   assert.equal(database.calls.modifySafeRule.every((item) => item.aclTag === 'ADMINONLY'), true);
   assert.equal(database.calls.updateCollection.length, 2);
   assert.deepEqual(database.calls.describeCollection, ['episodes', 'follows']);
@@ -110,7 +110,7 @@ test('initializeCloudDatabase is idempotent: creates all collections, ADMINONLY 
 
   const text = script.formatReport(second);
   assert.match(text, /初始化完成：环境 env-test/);
-  assert.match(text, /集合 4 个（新建 0 个）/);
+  assert.match(text, /集合 5 个（新建 0 个）/);
   assert.match(text, /索引新建 0 个，已存在并保留 3 个/);
 });
 

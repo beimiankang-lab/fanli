@@ -491,3 +491,36 @@
   margin-top: 18rpx;
   margin-bottom: 0;
 }
+
+.follow-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+  margin-top: 8rpx;
+}
+
+.follow-progress-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+
+.follow-progress-text {
+  color: var(--color-text-secondary);
+  font-size: 24rpx;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.follow-progress-percent {
+  flex-shrink: 0;
+  color: var(--color-text-tertiary);
+  font-size: 22rpx;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
+.follow-progress-track {
+  height: 10rpx;
+}

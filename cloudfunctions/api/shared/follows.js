@@ -17,6 +17,7 @@ const STATUS_LABELS = {
 };
 const NO_NEXT_EPISODE_LABEL = '暂无下一集信息';
 const ENDED_NEXT_EPISODE_LABEL = '已完结，不再有下一集';
+const MAX_WATCHED_WITHOUT_TOTAL = 9999;
 
 function textOrEmpty(value) {
   if (typeof value === 'string') {
@@ -45,6 +46,61 @@ function positiveInteger(value) {
   return integer > 0 ? integer : null;
 }
 
+function parseWatchedThrough(value, totalEpisodes) {
+  if (value === null || value === undefined || value === '' || typeof value === 'boolean') {
+    return null;
+  }
+  const number = typeof value === 'number'
+    ? value
+    : typeof value === 'string' && value.trim()
+      ? Number(value.trim())
+      : NaN;
+  if (!Number.isInteger(number) || number < 0 || number > MAX_WATCHED_WITHOUT_TOTAL) {
+    return null;
+  }
+  const total = positiveInteger(totalEpisodes);
+  if (total !== null && number > total) {
+    return null;
+  }
+  return number;
+}
+
+function normalizeWatchedThrough(value, totalEpisodes) {
+  const total = positiveInteger(totalEpisodes);
+  const number = Number(value);
+  if (!Number.isFinite(number) || number <= 0) {
+    return 0;
+  }
+  return Math.min(Math.trunc(number), total !== null ? total : MAX_WATCHED_WITHOUT_TOTAL);
+}
+
+function deriveProgress(follow, subject) {
+  const total = positiveInteger(subject && subject.totalEpisodes);
+  const watched = normalizeWatchedThrough(follow && follow.watchedThrough, total);
+  const progressPercent = total !== null ? Math.min(100, Math.round((watched / total) * 100)) : 0;
+  const isCompleted = total !== null && watched >= total;
+  let progressText;
+  if (watched === 0) {
+    progressText = total !== null ? `还没开始看 · 全 ${total} 话` : '还没开始看';
+  } else if (isCompleted) {
+    progressText = `已看完 · 全 ${total} 话`;
+  } else if (total !== null) {
+    progressText = `看到第 ${watched} 话 / 共 ${total} 话`;
+  } else {
+    progressText = `看到第 ${watched} 话`;
+  }
+  return {
+    watchedThrough: watched,
+    totalEpisodes: total,
+    progressPercent,
+    progressText,
+    isCompleted,
+    canFinish: total !== null && watched < total,
+    nextEpisodeNumber: total !== null && watched < total ? watched + 1 : null,
+    remainingEpisodes: total !== null ? Math.max(total - watched, 0) : null
+  };
+}
+
 function makeFollowId(openid, subjectId) {
   const owner = textOrEmpty(openid);
   const id = normalizeSubjectId(subjectId) || textOrEmpty(subjectId);
@@ -65,6 +121,8 @@ function createFollowRecord(input) {
     openid,
     subjectId,
     followedAt: nowIso,
+    watchedThrough: 0,
+    progressUpdatedAt: null,
     updatedAt: nowIso
   };
 }
@@ -221,6 +279,7 @@ function presentFollowItem(follow, subject, episodes, now) {
     nextEpisodeText = nextEpisode.displayText;
   }
   const onsite = deriveFollowOnsiteStatus(subjectData, episodes, nextEpisode, nowDate);
+  const progress = deriveProgress(raw, subjectData);
   return {
     subjectId,
     displayName,
@@ -233,7 +292,8 @@ function presentFollowItem(follow, subject, episodes, now) {
     nextEpisode,
     nextEpisodeText,
     onsiteStatus: onsite.status,
-    onsiteLabel: onsite.label
+    onsiteLabel: onsite.label,
+    ...progress
   };
 }
 
@@ -329,9 +389,12 @@ module.exports = {
   buildFollowItems,
   createFollowRecord,
   deriveNextEpisode,
+  deriveProgress,
   makeFollowId,
   makeEpisodeLabel,
+  normalizeWatchedThrough,
   normalizeSubjectId,
+  parseWatchedThrough,
   presentFollowItem,
   resolveAiringStatus
 };

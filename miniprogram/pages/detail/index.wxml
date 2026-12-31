@@ -69,6 +69,147 @@
       </view>
     </view>
 
+    <view class="card detail-card progress-card">
+      <view class="detail-card-head">
+        <text class="section-title">我的观看进度</text>
+        <text class="detail-count">{{progress.progressText}}</text>
+      </view>
+      <view class="progress-track" aria-hidden="true">
+        <view class="progress-fill {{progress.isCompleted ? 'progress-fill-done' : ''}}" style="width: {{progress.progressPercent}}%;"></view>
+      </view>
+      <text class="progress-summary">{{progress.progressText}}</text>
+      <text class="progress-remaining" wx:if="{{progress.isCompleted}}">这部剧已经看完啦。</text>
+      <text class="progress-remaining" wx:elif="{{progress.remainingEpisodes !== null}}">还剩 {{progress.remainingEpisodes}} 话。</text>
+      <view class="progress-actions">
+        <button
+          class="progress-step-btn"
+          hover-class="is-pressed"
+          data-action="minus"
+          bindtap="changeProgress"
+          disabled="{{!isFollowed || progressBusy || !progress.canDecrement}}"
+          aria-label="观看进度减一话"
+        >−1 话</button>
+        <button
+          class="progress-step-btn progress-step-btn-primary"
+          hover-class="is-pressed"
+          data-action="plus"
+          bindtap="changeProgress"
+          disabled="{{!isFollowed || progressBusy || !progress.canIncrement}}"
+          aria-label="观看进度加一话"
+        >+1 话</button>
+        <button
+          class="progress-finish-btn"
+          hover-class="is-pressed"
+          data-action="finish"
+          bindtap="changeProgress"
+          disabled="{{!isFollowed || progressBusy || !progress.canFinish}}"
+          aria-label="标记为已看完"
+        >看完了</button>
+      </view>
+      <text class="progress-hint" wx:if="{{!isFollowed}}">先收藏这部番，就可以记录看到第几话了。</text>
+      <text class="progress-hint" wx:elif="{{progress.totalEpisodes === null}}">总集数还没确定，先用 ±1 记录看到哪里。</text>
+      <text class="progress-hint" wx:elif="{{progressBusy}}">正在保存进度…</text>
+      <view class="notice notice-error detail-inline-notice" wx:if="{{progressMessage}}">
+        <text class="notice-text">{{progressMessage}}</text>
+      </view>
+    </view>
+
+    <view class="card detail-card personal-note-card">
+      <view class="detail-card-head">
+        <text class="section-title">我的私人记录</text>
+        <text class="detail-count" wx:if="{{personalNote.hasContent && !noteEditing}}">仅自己可见</text>
+      </view>
+
+      <block wx:if="{{!noteEditing}}">
+        <block wx:if="{{noteLoadFailed}}">
+          <text class="note-empty-hint">暂时无法确认这部番的私人记录内容。</text>
+          <button
+            class="btn btn-secondary note-action-btn"
+            hover-class="is-pressed"
+            bindtap="retryLoad"
+            loading="{{refreshing}}"
+            disabled="{{refreshing}}"
+          >{{refreshing ? '正在重新读取…' : '重新读取'}}</button>
+        </block>
+        <block wx:else>
+          <view class="note-rating-view" wx:if="{{personalNote.rating}}">
+            <text class="note-star note-star-on" wx:for="{{starOptions}}" wx:key="value" aria-hidden="true">{{item.label}}</text>
+            <text class="note-rating-text">我的评分 {{personalNote.rating}} / 5 星</text>
+          </view>
+          <text class="note-empty-hint" wx:else>还没给这部番打分。</text>
+          <text class="note-body" wx:if="{{personalNote.note}}">{{personalNote.note}}</text>
+          <text class="note-empty-hint" wx:else>还没有写下私人笔记。</text>
+          <view class="detail-tags note-tags" wx:if="{{personalNote.tags.length}}">
+            <text class="detail-tag" wx:for="{{personalNote.tags}}" wx:key="*this">#{{item}}</text>
+          </view>
+          <button
+            class="btn btn-secondary note-action-btn"
+            hover-class="is-pressed"
+            bindtap="startNoteEdit"
+          >{{personalNote.hasContent ? '编辑私人记录' : '添加私人记录'}}</button>
+        </block>
+      </block>
+
+      <block wx:else>
+        <text class="note-field-label">我的评分（可选）</text>
+        <view class="note-star-picker">
+          <button
+            class="note-star-btn {{item.value <= noteDraft.rating ? 'note-star-on' : ''}}"
+            wx:for="{{starOptions}}"
+            wx:key="value"
+            hover-class="is-pressed"
+            data-rating="{{item.value}}"
+            bindtap="handleRatingTap"
+            disabled="{{noteBusy}}"
+            aria-label="{{item.value}} 星"
+          >{{item.label}}</button>
+        </view>
+        <text class="note-field-hint" wx:if="{{noteDraft.rating}}">已选 {{noteDraft.rating}} / 5 星，再点同一颗可以取消。</text>
+        <text class="note-field-hint" wx:else>点星星打分，再点同一颗可以取消。</text>
+
+        <text class="note-field-label">私人笔记</text>
+        <textarea
+          class="note-textarea"
+          value="{{noteDraft.note}}"
+          bindinput="handleNoteInput"
+          placeholder="写下只有自己能看到的一句话…"
+          maxlength="{{noteMaxLength}}"
+          disabled="{{noteBusy}}"
+          auto-height="true"
+        ></textarea>
+
+        <text class="note-field-label">标签（可选）</text>
+        <input
+          class="note-tag-input"
+          value="{{tagInput}}"
+          bindinput="handleTagInput"
+          placeholder="用空格或逗号分隔，如：治愈 想二刷"
+          disabled="{{noteBusy}}"
+        />
+        <text class="note-field-hint">最多 5 个标签，每个不超过 12 个字。</text>
+
+        <view class="note-form-actions">
+          <button
+            class="btn btn-secondary note-form-btn"
+            hover-class="is-pressed"
+            bindtap="cancelNoteEdit"
+            disabled="{{noteBusy}}"
+          >取消</button>
+          <button
+            class="btn btn-primary note-form-btn"
+            hover-class="is-pressed"
+            bindtap="handleSaveNote"
+            loading="{{noteBusy}}"
+            disabled="{{noteBusy}}"
+          >{{noteBusy ? '正在保存…' : '保存私人记录'}}</button>
+        </view>
+        <text class="note-field-hint">全部留空并保存，会清除这条私人记录。</text>
+      </block>
+
+      <text class="note-status" wx:if="{{noteMessage}}">{{noteMessage}}</text>
+      <text class="note-privacy">私人记录保存在你的云端账号下，只在本页面显示。</text>
+    </view>
+
     <view class="card detail-card" wx:if="{{subject.summary}}">
       <text class="section-title">简介</text>
       <text class="detail-copy">{{summaryText}}</text>

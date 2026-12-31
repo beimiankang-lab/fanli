@@ -29,6 +29,8 @@ test('follow records require an owner, a valid subject id and a valid timestamp'
     openid: 'openid-A',
     subjectId: '101',
     followedAt: '2026-12-25T04:00:00.000Z',
+    watchedThrough: 0,
+    progressUpdatedAt: null,
     updatedAt: '2026-12-25T04:00:00.000Z'
   });
 

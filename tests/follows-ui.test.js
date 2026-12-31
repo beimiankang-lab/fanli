@@ -146,7 +146,7 @@ test('follow result interpreters accept valid payloads and turn malformed respon
   assert.deepEqual(interpretFollowMutationResult({
     ok: true,
     data: { followed: false, subjectId: '101' }
-  }), { ok: true, followed: false, subjectId: '101' });
+  }), { ok: true, followed: false, subjectId: '101', progress: null });
   assert.deepEqual(interpretFollowMutationResult({ ok: true, data: { subjectId: '101' } }), {
     ok: false,
     message: FALLBACK_MUTATION_MESSAGE
@@ -370,7 +370,6 @@ test('follow controls are wired into detail, my follows and calendar markup and 
   const detail = read('miniprogram/pages/detail/index.wxml');
   const mine = read('miniprogram/pages/mine/index.wxml');
   const calendar = read('miniprogram/pages/calendar/index.wxml');
-  const news = read('miniprogram/pages/news/index.wxml');
 
   assert.match(detail, /收藏这部番/);
   assert.match(detail, /bindtap="handleFollowToggle"/);
@@ -384,12 +383,13 @@ test('follow controls are wired into detail, my follows and calendar markup and 
   assert.match(calendar, /selectedIndex/);
   assert.match(calendar, /emptyTitle/);
   assert.match(calendar, /emptyCopy/);
-  assert.equal(/只看我追的|toggleFollowedOnly|followedOnly/.test(calendar), false, 'the new airing tab has no follow filter');
-  assert.match(news, /newsItems|wx:for="\{\{items\}\}"/);
+  assert.match(calendar, /只看我追的/);
+  assert.doesNotMatch(calendar, /月份视图|按月查看/);
+  assert.equal(/GNN|资讯/.test(mine), false, 'mine page must not document the retired news source');
   assert.equal(/提醒|额度|订阅/.test(mine), false, 'mine page must not offer reminder or quota controls');
 
   const readme = read('README.md');
-  for (const term of ['资讯', '新番', '我的追番', '个本地测试']) {
+  for (const term of ['新番', '我的追番', '只看我追的', '季度新番表', '观看进度', '私人记录', '个本地测试']) {
     assert.ok(readme.includes(term), `README must document the current product: ${term}`);
   }
 });

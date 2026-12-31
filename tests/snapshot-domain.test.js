@@ -46,6 +46,18 @@ test('snapshot document accepts an in-memory snapshot and a JSON payload string'
   assert.equal(parseAiringSnapshotDocument({ payload: '{}' }), null);
   assert.equal(parseAiringSnapshotDocument({ subjects: [], episodes: [] }), null);
   assert.equal(parseAiringSnapshotDocument(null), null);
+
+  const legacy = Object.assign({}, snapshot, {
+    news: [{ id: 'legacy-article', title: '旧版聚合内容' }],
+    newsUpdatedAt: '2026-12-26T00:15:00.000Z',
+    newsSource: 'gnn'
+  });
+  const cleaned = parseAiringSnapshotDocument(legacy);
+  assert.deepEqual(cleaned, snapshot);
+  for (const field of ['news', 'newsUpdatedAt', 'newsSource']) {
+    assert.equal(Object.prototype.hasOwnProperty.call(cleaned, field), false, `${field} should be stripped`);
+  }
+  assert.equal(Object.prototype.hasOwnProperty.call(legacy, 'news'), true, 'input snapshot must not be mutated');
 });
 
 test('snapshot lookup indexes subjects and episodes by subject id', () => {

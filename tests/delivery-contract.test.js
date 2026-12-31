@@ -6,11 +6,11 @@ const path = require('node:path');
 const ROOT = path.join(__dirname, '..');
 const read = (relativePath) => fs.readFileSync(path.join(ROOT, relativePath), 'utf8');
 
-test('README is the delivery runbook: three tabs, setup, init:cloud, deployment, test command, privacy and launch checklist', () => {
+test('README is the delivery runbook: two tabs, setup, init:cloud, deployment, test command, privacy and launch checklist', () => {
   const readme = read('README.md');
   for (const term of [
     '当前状态',
-    '资讯',
+    '两个 Tab',
     '新番',
     '我的',
     'npm test',
@@ -25,9 +25,17 @@ test('README is the delivery runbook: three tabs, setup, init:cloud, deployment,
     '0 0 4 * * * *',
     'refresh-airing-snapshot.yml',
     'GitHub Actions',
-    'GNN',
     'bangumi-data',
     'AniList',
+    '只看我追的',
+    '季度新番',
+    'getSeasonIndex',
+    'updateProgress',
+    'saveNote',
+    'deleteNote',
+    '5 个集合',
+    '观看进度',
+    '私人记录',
     '备案',
     '隐私保护指引',
     '真机验收',
@@ -65,9 +73,46 @@ test('the two remaining cloud functions, the daily timer trigger and the snapsho
   assert.match(workflow, /workflow_dispatch/);
   assert.match(workflow, /contents: write/);
   assert.match(workflow, /node scripts\/build-airing-snapshot\.js/);
-  assert.match(read('scripts/build-airing-snapshot.js'), /fetchAnimeNews/);
-  assert.match(read('scripts/anime-news.js'), /gamer\.com\.tw/);
   assert.match(read('.github/workflows/refresh-airing-snapshot.yml'), /git push[^\n]*HEAD:snapshot/);
+});
+
+test('the public news feed is fully retired from the mini program, cloud functions, builder and README', () => {
+  for (const retiredPath of [
+    'miniprogram/pages/news',
+    'miniprogram/utils/news-result.js',
+    'shared/news.js',
+    'cloudfunctions/api/shared/news.js',
+    'scripts/anime-news.js',
+    'tests/news-api.test.js',
+    'tests/news-domain.test.js',
+    'tests/news-ui.test.js'
+  ]) {
+    assert.equal(fs.existsSync(path.join(ROOT, retiredPath)), false, `${retiredPath} must be removed`);
+  }
+  const tabbarDir = path.join(ROOT, 'miniprogram/assets/tabbar');
+  assert.deepEqual(fs.readdirSync(tabbarDir).filter((name) => /^news-/.test(name)), []);
+
+  const app = JSON.parse(read('miniprogram/app.json'));
+  assert.equal(app.pages.includes('pages/news/index'), false);
+  assert.equal(
+    app.tabBar.list.some((entry) => /news/i.test(entry.pagePath || '') || /news/i.test(entry.iconPath || '')),
+    false
+  );
+  const theme = JSON.parse(read('miniprogram/theme.json'));
+  for (const mode of ['light', 'dark']) {
+    assert.equal(Object.keys(theme[mode]).some((key) => /news/i.test(key)), false, `theme.${mode} still configures a news asset`);
+  }
+
+  assert.doesNotMatch(read('cloudfunctions/api/handler.js'), /getNews|shared\/news/);
+  assert.doesNotMatch(
+    read('scripts/build-airing-snapshot.js'),
+    /anime-news|fetchAnimeNews|newsUpdatedAt|newsSource|GNN/
+  );
+  assert.doesNotMatch(
+    read('.github/workflows/refresh-airing-snapshot.yml'),
+    /资讯|previous-airing-snapshot|PREVIOUS_SNAPSHOT_FILE/
+  );
+  assert.doesNotMatch(read('README.md'), /getNews|GNN|pages\/news|资讯/);
 });
 
 test('private configuration is ignored and no secret-bearing config files are tracked in the working tree', () => {
@@ -82,7 +127,7 @@ test('private configuration is ignored and no secret-bearing config files are tr
   assert.match(readme, /不要把 AppSecret|不要把它写进/);
 });
 
-test('the local regression suite still spans the current vertical slices: news, airing, search, detail, follows and init', () => {
+test('the local regression suite still spans the current vertical slices: airing, search, detail, follows, progress, seasons and init', () => {
   const testFiles = fs.readdirSync(path.join(ROOT, 'tests')).filter((name) => name.endsWith('.test.js'));
   for (const marker of [
     'skeleton-contract.test.js',
@@ -99,21 +144,33 @@ test('the local regression suite still spans the current vertical slices: news, 
     'follows-domain.test.js',
     'follows-api.test.js',
     'follows-ui.test.js',
+    'progress-notes.test.js',
+    'seasons.test.js',
+    'season-ui.test.js',
     'onsite-status.test.js',
     'onsite-ui.test.js',
     'calendar-contract.test.js',
     'snapshot-domain.test.js',
     'snapshot-sync.test.js',
     'public-snapshot.test.js',
-    'news-domain.test.js',
-    'news-api.test.js',
-    'news-ui.test.js',
     'init-cloud.test.js',
     'delivery-contract.test.js'
   ]) {
     assert.ok(testFiles.includes(marker), `missing regression coverage: ${marker}`);
   }
-  for (const removed of ['reminders-domain.test.js', 'reminder-api.test.js', 'reminder-ui.test.js', 'push-plan.test.js', 'push-handler.test.js', 'push-ledger.test.js', 'push-contract.test.js', 'onsite-api.test.js']) {
+  for (const removed of [
+    'reminders-domain.test.js',
+    'reminder-api.test.js',
+    'reminder-ui.test.js',
+    'push-plan.test.js',
+    'push-handler.test.js',
+    'push-ledger.test.js',
+    'push-contract.test.js',
+    'onsite-api.test.js',
+    'news-domain.test.js',
+    'news-api.test.js',
+    'news-ui.test.js'
+  ]) {
     assert.equal(testFiles.includes(removed), false, `retired reminder tests must be removed: ${removed}`);
   }
 });

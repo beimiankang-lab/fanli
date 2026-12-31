@@ -27,6 +27,10 @@ const COLLECTION_SPECS = [
     indexes: [
       { name: 'idx_follows_openid', field: 'openid' }
     ]
+  },
+  {
+    name: 'notes',
+    indexes: []
   }
 ];
 

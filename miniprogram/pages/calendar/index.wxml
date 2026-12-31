@@ -3,6 +3,7 @@
     <view class="page-topline">
       <text class="eyebrow">NEW ANIME · 新番放送</text>
       <button class="search-entry-btn" hover-class="is-pressed" bindtap="goSearch" aria-label="搜索番剧">搜索</button>
+      <button class="search-entry-btn season-entry-btn" hover-class="is-pressed" bindtap="goSeason" aria-label="查看季度新番">新番表</button>
     </view>
     <text class="page-title">新番何时播，一眼看清。</text>
     <text class="page-subtitle">从周一到周日，把这一周的放送排得明明白白。今天会亮起来，每一天都能点开细看。</text>
@@ -52,6 +53,16 @@
           <text class="week-day-count">{{day.count}}</text>
         </button>
       </view>
+    </view>
+
+    <view class="calendar-toolbar">
+      <button
+        class="filter-toggle {{filterFollowed ? 'filter-toggle-on' : ''}}"
+        hover-class="is-pressed"
+        bindtap="toggleFollowedFilter"
+        aria-label="只看我追的番"
+      >{{filterFollowed ? '已只看我追的' : '只看我追的'}} · {{followedWeekCount}}</button>
+      <button class="season-link-btn" hover-class="is-pressed" bindtap="goSeason" aria-label="查看本季和下一季新番">季度新番表 ›</button>
     </view>
 
     <view class="card placeholder-card calendar-list-card">

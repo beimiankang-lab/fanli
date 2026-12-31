@@ -10,23 +10,24 @@ function readJson(relativePath) {
   return JSON.parse(fs.readFileSync(path.join(ROOT, relativePath), 'utf8'));
 }
 
-test('app.json declares the three tab pages, the search and detail subpages and light/dark theme variables resolve to assets', () => {
+test('app.json declares the two tab pages, the search and detail subpages and light/dark theme variables resolve to assets', () => {
   const app = readJson('miniprogram/app.json');
   const theme = readJson('miniprogram/theme.json');
   const expectedPages = [
-    'pages/news/index',
     'pages/calendar/index',
     'pages/mine/index',
     'pages/search/index',
-    'pages/detail/index'
+    'pages/detail/index',
+    'pages/season/index'
   ];
 
   assert.equal(app.darkmode, true);
   assert.equal(app.themeLocation, 'theme.json');
   assert.deepEqual(app.pages, expectedPages);
-  assert.equal(app.tabBar.list.length, 3);
-  assert.deepEqual(app.tabBar.list.map((entry) => entry.text), ['资讯', '新番', '我的']);
-  assert.deepEqual(app.tabBar.list.map((entry) => entry.pagePath), ['pages/news/index', 'pages/calendar/index', 'pages/mine/index']);
+  assert.equal(app.pages[0], 'pages/calendar/index');
+  assert.equal(app.tabBar.list.length, 2);
+  assert.deepEqual(app.tabBar.list.map((entry) => entry.text), ['新番', '我的']);
+  assert.deepEqual(app.tabBar.list.map((entry) => entry.pagePath), ['pages/calendar/index', 'pages/mine/index']);
   assert.deepEqual(Object.keys(theme.light).sort(), Object.keys(theme.dark).sort());
 
   for (const entry of app.tabBar.list) {
@@ -39,7 +40,7 @@ test('app.json declares the three tab pages, the search and detail subpages and 
     }
   }
 
-  for (const variable of ['tabNewsIcon', 'tabNewsIconActive', 'tabAnimeIcon', 'tabAnimeIconActive', 'tabMineIcon', 'tabMineIconActive']) {
+  for (const variable of ['tabAnimeIcon', 'tabAnimeIconActive', 'tabMineIcon', 'tabMineIconActive']) {
     for (const mode of ['light', 'dark']) {
       const assetPath = theme[mode][variable];
       assert.ok(assetPath, `missing theme variable ${mode}.${variable}`);
@@ -67,7 +68,7 @@ test('brand config carries visible copy and a real icon without reminder templat
   assert.ok(fs.existsSync(path.join(MINIPROGRAM, config.brand.icon)));
   assert.equal('subscribeTemplate' in config, false);
 
-  for (const relativePath of ['assets/brand/icon.png', 'assets/tabbar/news-light.png', 'assets/tabbar/anime-dark.png', 'assets/tabbar/mine-dark-active.png']) {
+  for (const relativePath of ['assets/brand/icon.png', 'assets/tabbar/anime-dark.png', 'assets/tabbar/mine-dark-active.png']) {
     const buffer = fs.readFileSync(path.join(MINIPROGRAM, relativePath));
     assert.equal(buffer.subarray(1, 4).toString('ascii'), 'PNG', `${relativePath} is not PNG`);
   }

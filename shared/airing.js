@@ -131,6 +131,17 @@ function normalizeSubject(rawDetail, calendarEntry, nowIso) {
   const name = textOrEmpty(detail.name) || textOrEmpty(calendarItem.name);
   const nameCn = textOrEmpty(detail.name_cn) || textOrEmpty(calendarItem.name_cn);
   const metaTags = Array.isArray(detail.meta_tags) ? detail.meta_tags.map(textOrEmpty).filter(Boolean) : [];
+  const seenGenres = new Set();
+  const genres = [];
+  (Array.isArray(detail.genres) ? detail.genres : []).forEach((entry) => {
+    const genre = textOrEmpty(entry);
+    const key = genre.toLowerCase();
+    if (!genre || seenGenres.has(key) || key === 'hentai') {
+      return;
+    }
+    seenGenres.add(key);
+    genres.push(genre);
+  });
   const type = finiteNumber(detail.type);
   return {
     id: String(id),
@@ -152,6 +163,7 @@ function normalizeSubject(rawDetail, calendarEntry, nowIso) {
     isAiring: true,
     isJapanese: metaTags.indexOf('日本') !== -1,
     metaTags,
+    genres,
     episodeCount: 0,
     airTimeUtc: null,
     hasExactTime: false,

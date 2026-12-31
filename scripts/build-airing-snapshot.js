@@ -6,7 +6,6 @@ const { createBangumiDataSource } = require('../cloudfunctions/syncAiring/bangum
 const { createAnilistSource } = require('../cloudfunctions/syncAiring/anilist-source');
 const { parseAiringSnapshotDocument } = require('../shared/snapshot');
 const { createPublicSnapshot } = require('./build-public-snapshot');
-const { createCurlRequestText, fetchAnimeNews } = require('./anime-news');
 
 const DEFAULT_BANGUMI_BASE_URL = 'https://api.bgm.tv';
 const REQUEST_ATTEMPTS = 4;
@@ -101,12 +100,12 @@ function resolveBangumiAttempts() {
 
 function readPrevious(filePath) {
   if (!filePath) {
-    return { episodes: [], subjects: [], news: [], newsUpdatedAt: '', newsSource: '' };
+    return { episodes: [], subjects: [] };
   }
   try {
     const snapshot = parseAiringSnapshotDocument(JSON.parse(fs.readFileSync(filePath, 'utf8')));
     if (!snapshot) {
-      return { episodes: [], subjects: [], news: [], newsUpdatedAt: '', newsSource: '' };
+      return { episodes: [], subjects: [] };
     }
     return {
       episodes: snapshot.episodes
@@ -118,14 +117,11 @@ function readPrevious(filePath) {
         })),
       subjects: snapshot.subjects
         .filter((subject) => subject && subject.hasExactTime === true && subject.airTimeUtc)
-        .map((subject) => ({ id: subject.id, airTimeUtc: subject.airTimeUtc })),
-      news: Array.isArray(snapshot.news) ? snapshot.news : [],
-      newsUpdatedAt: typeof snapshot.newsUpdatedAt === 'string' ? snapshot.newsUpdatedAt : '',
-      newsSource: typeof snapshot.newsSource === 'string' ? snapshot.newsSource : ''
+        .map((subject) => ({ id: subject.id, airTimeUtc: subject.airTimeUtc }))
     };
   } catch (error) {
-    console.warn('[build-snapshot] 读取上次快照失败，忽略已有精确时刻缓存与资讯:', error.message);
-    return { episodes: [], subjects: [], news: [], newsUpdatedAt: '', newsSource: '' };
+    console.warn('[build-snapshot] 读取上次快照失败，忽略已有精确时刻缓存:', error.message);
+    return { episodes: [], subjects: [] };
   }
 }
 
@@ -149,36 +145,15 @@ async function main() {
       process.exitCode = 1;
       return;
     }
-    const previous = readPrevious(process.env.PREVIOUS_SNAPSHOT_FILE || '');
-    let news = [];
-    let newsUpdatedAt = '';
-    let newsSource = '';
-    try {
-      const newsResult = await fetchAnimeNews({ requestText: createCurlRequestText() });
-      news = newsResult.items;
-      newsUpdatedAt = nowDate.toISOString();
-      newsSource = 'gnn';
-      console.log(`[build-snapshot] 动漫资讯已更新：${news.length} 条（${newsResult.sourceUrl}）`);
-    } catch (error) {
-      console.warn(
-        `[build-snapshot] 动漫资讯抓取失败，保留上次资讯（${previous.news.length} 条）：${error && error.code ? error.code : error.message}`
-      );
-      news = previous.news;
-      newsUpdatedAt = previous.newsUpdatedAt;
-      newsSource = previous.newsSource;
-    }
     const publicOutput = Object.assign({}, snapshot, {
       schemaVersion: 1,
-      generator: 'fanli-github-actions-public',
-      news,
-      newsUpdatedAt,
-      newsSource
+      generator: 'fanli-github-actions-public'
     });
     const publicText = JSON.stringify(publicOutput);
     fs.mkdirSync(path.dirname(outputPath), { recursive: true });
     fs.writeFileSync(outputPath, publicText, 'utf8');
     console.log(
-      `[build-snapshot] 已生成 ${publicOutput.subjects.length} 部番、${publicOutput.episodes.length} 集、${publicOutput.news.length} 条资讯，${Buffer.byteLength(publicText, 'utf8')} 字节：${outputPath}`
+      `[build-snapshot] 已生成 ${publicOutput.subjects.length} 部番、${publicOutput.episodes.length} 集，${Buffer.byteLength(publicText, 'utf8')} 字节：${outputPath}`
     );
     return;
   }
